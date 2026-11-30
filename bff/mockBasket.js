@@ -57,8 +57,9 @@ function readMock(fileName) {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-// Build a PartNo -> product lookup from the mock product data. In mock mode the
-// Product Service always returns product.json, so that is the catalogue.
+// Build a PartNo -> product lookup from the mock product data: product.json and
+// the captures in products/ that mockProduct in index.js serves. A product is
+// captured once per culture, with the same PartNos and prices in each.
 function getCatalogue() {
     if (catalogue) return catalogue;
 
@@ -79,12 +80,17 @@ function getCatalogue() {
         });
     };
 
-    try {
-        const product = readMock('product.json');
-        add(product);
-        (product.Variants || []).forEach(add);
-    } catch (error) {
-        console.error('[MOCK BASKET] Could not read product.json:', error.message);
+    const captures = fs.readdirSync(path.join(dataDir, 'products'), { recursive: true })
+        .filter((file) => file.endsWith('.json'))
+        .map((file) => path.join('products', file));
+    for (const fileName of ['product.json', ...captures]) {
+        try {
+            const product = readMock(fileName);
+            add(product);
+            (product.Variants || []).forEach(add);
+        } catch (error) {
+            console.error(`[MOCK BASKET] Could not read ${fileName}:`, error.message);
+        }
     }
 
     return catalogue;

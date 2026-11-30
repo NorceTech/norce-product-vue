@@ -266,8 +266,8 @@ function buildContextParams(source) {
 // parameters and its cache key and makes exactly one request through fetchData,
 // so the routes below only decide which calls to make and in what order - and
 // how long each may take, through `timeout`, which goes on to fetchData. In
-// mock mode each returns its fixture - the same captured answer whatever the
-// name or id - which keeps that order identical in both modes.
+// mock mode each returns its fixture, which keeps that order identical in both
+// modes.
 
 // Norce sends what a product costs the merchant along with what it sells for:
 // CostPurchase and CostUnit, "included for margin calculations". The product
@@ -283,9 +283,25 @@ function withoutCosts(product) {
     return rest;
 }
 
+// Mock scaffolding, not a pattern to copy. A real storefront asks Norce for the
+// product, as getProduct and getProductById below do, and Norce finds it. Mock
+// mode has a few captured products in mockdata/products/<culture>/, one file per
+// product and culture. It finds the product whose root or variant matches, by a
+// name or Id from either culture, since the captured product list has sv-SE
+// names only, and serves its capture in the culture asked for. Any other name
+// or Id gets product.json.
+function mockProduct(culture, matches) {
+    const captures = fs.readdirSync(path.join(dataDir, 'products'), { recursive: true })
+        .filter(file => file.endsWith('.json'))
+        .map(file => ({ culture: path.dirname(file), product: readFixture(path.join('products', file)) }));
+    const asked = captures.find(({ product }) => [product, ...(product.Variants ?? [])].some(matches));
+    if (!asked) return readFixture('product.json');
+    return (captures.find(c => c.culture === culture && c.product.Id === asked.product.Id) ?? asked).product;
+}
+
 // Norce Product Service — a single product by its unique name (slug)
 async function getProduct(uniqueName, culture, timeout = 0) {
-    if (useMockData) return withoutCosts(readFixture('product.json'));
+    if (useMockData) return withoutCosts(mockProduct(culture, p => p.UniqueName === uniqueName));
 
     const queryParams = new URLSearchParams({
         format: 'json',
@@ -301,7 +317,7 @@ async function getProduct(uniqueName, culture, timeout = 0) {
 // Norce Product Service — a single product by its internal Id. Unlike the
 // unique name, the Id is the same in every culture.
 async function getProductById(productId, culture) {
-    if (useMockData) return readFixture('product.json');
+    if (useMockData) return mockProduct(culture, p => String(p.Id) === productId);
 
     const queryParams = new URLSearchParams({
         format: 'json',
