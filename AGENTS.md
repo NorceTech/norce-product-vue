@@ -41,11 +41,11 @@ adds. The tables are per branch — `storefront`'s stops after the basket.
 | `GET /api/products?culture=xx` | `ListProducts2` | `productlist.json` |
 | `GET /api/productfilters?culture=xx` | `ListProductFilters2` | `productfilters.json` |
 | `GET /api/productpage/:uniqueName?culture=xx` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName`, `ListFlags` in parallel, then `ListProductRelations` | the four below |
-| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `product.json` |
+| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/relations/:productId?culture=xx` | `ListProductRelations` | `relations.json` |
 | `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos.json` |
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
-| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `product.json` |
+| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
 | `GET /api/basket/:basketId` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
 | `POST /api/basket` | `CreateBasket` | in-memory |
@@ -167,3 +167,15 @@ call fall through to another tenant's fixtures.
 ## Updating Mock Data
 
 Use the HTTP files in `fetchdata/` to refresh `/mockdata` JSON files from a live Norce environment.
+
+The product fixtures are `mockdata/products/<culture>/<uniqueName>.json`, what
+`GetProductByUniqueName` answered for that name in that culture: one per product's shared name and one
+per variant's own name, because Norce answers a variant's name with that variant's `Id` and `PartNo`
+at the root. Capture that answer rather than imitate it in code. `bff/mockProducts.js` picks the
+capture; it is mock scaffolding and says so, it is the only mock code that knows about products, and
+the live calls stay free of it. A name it lacks in the asked culture - the product list fixture has
+sv-SE names only - or an `Id` gets the product's capture by its shared name; anything else gets
+`product.json`. A new product needs a request per name and culture in `fetch.http` and nothing else.
+
+Mock mode does not filter: `/api/products` returns `productlist.json` whatever the query. That is a
+limitation, not a gap to fill with filtering code in the mock.

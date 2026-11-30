@@ -23,6 +23,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { captures } = require('./mockProducts');
 
 const dataDir = path.join(__dirname, '../mockdata');
 
@@ -57,8 +58,10 @@ function readMock(fileName) {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-// Build a PartNo -> product lookup from the mock product data. In mock mode the
-// Product Service always returns product.json, so that is the catalogue.
+// Build a PartNo -> product lookup from the mock product data: product.json and
+// the captures that mockProducts.js serves. A product with variants is sold by
+// its variants' PartNos, so only they go in; the root of a capture by a
+// variant's name carries that variant's PartNo but the whole product's name.
 function getCatalogue() {
     if (catalogue) return catalogue;
 
@@ -79,12 +82,14 @@ function getCatalogue() {
         });
     };
 
+    const products = captures().map((c) => c.product);
     try {
-        const product = readMock('product.json');
-        add(product);
-        (product.Variants || []).forEach(add);
+        products.push(readMock('product.json'));
     } catch (error) {
         console.error('[MOCK BASKET] Could not read product.json:', error.message);
+    }
+    for (const product of products) {
+        (product.Variants?.length ? product.Variants : [product]).forEach(add);
     }
 
     return catalogue;
