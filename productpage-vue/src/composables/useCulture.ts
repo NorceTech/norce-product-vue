@@ -10,6 +10,16 @@ import { ref } from 'vue';
 // culture.
 const culture = ref<string>('');
 
+// Whether the last navigation came from the language selector. Its address
+// still carries the unique name from the old culture, so the product page has
+// to look up the name in the new one. Back and Forward restore an address
+// whose name already belongs to its culture, and must be loaded as written:
+// a lookup there reads the old culture's product and can name another variant.
+// The selector marks its navigation just before it starts, and the router
+// settles every navigation when it is done, so the mark lasts for one only.
+let selectorPending = false;
+let lastFromSelector = false;
+
 export function useCulture() {
   const updateCulture = (newCulture: string) => {
     culture.value = newCulture;
@@ -18,5 +28,8 @@ export function useCulture() {
   return {
     culture,
     updateCulture,
+    markSelectorSwitch: () => { selectorPending = true; },
+    settleNavigation: () => { lastFromSelector = selectorPending; selectorPending = false; },
+    lastNavigationFromSelector: () => lastFromSelector,
   };
 }

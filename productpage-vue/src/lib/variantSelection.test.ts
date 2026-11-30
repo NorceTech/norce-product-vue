@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   NONE, canChoose, canClear, cheapestBuyable, choose, clearSelection, facetCodes, facetRows, facetsOf, isBuyable,
-  showsSelector, startSelection, type Facets, type Selection, type VariantLike,
+  isChoiceOpen, showsSelector, startSelection, valueKey, variantInAddress, type Facets, type Selection,
+  type VariantLike,
 } from './variantSelection'
 
-type V = VariantLike & { PartNo: string }
+// StatusId only to show that the selection does not read it.
+type V = VariantLike & { PartNo: string; StatusId?: number }
 
-// A variant with these facet values. Buyable unless told otherwise.
+// A variant with these facet values. Buyable unless told otherwise. The values
+// are parametrics that are not lists, so the key is the Value itself; list
+// values, keyed on ValueId, have tests of their own under valueKey.
 function variant(partNo: string, facets: Facets, extra: Partial<V> = {}): V {
   return {
     PartNo: partNo,
@@ -14,7 +18,7 @@ function variant(partNo: string, facets: Facets, extra: Partial<V> = {}): V {
     StatusId: 1,
     IsBuyable: true,
     Price: 100,
-    VariantParametrics: Object.entries(facets).map(([Code, ValueKey]) => ({ Code, Name: Code, ValueKey })),
+    VariantParametrics: Object.entries(facets).map(([Code, Value]) => ({ Code, Name: Code, Value })),
     ...extra,
   }
 }
@@ -128,7 +132,7 @@ describe('start', () => {
   })
 
   it('starts on the first buyable variant for the shared name', () => {
-    const withUnbuyableFirst = [variant('GONE', { Pack: '2' }, { StatusId: 3 }), ...variants]
+    const withUnbuyableFirst = [variant('GONE', { Pack: '2' }, { IsBuyable: false }), ...variants]
     expect(partNo(startSelection(withUnbuyableFirst, 'hoof-oil-leovet-450-ml'))).toBe('SINGLE')
   })
 
@@ -239,9 +243,9 @@ describe('rule 3: a chip without a buyable combination cannot be clicked', () =>
     expect(choose(variants, s, 'Color', 'blue')).toBe(s)
   })
 
-  it('disables a size whose variant in this color is not active', () => {
+  it('disables a size whose variant in this color cannot be bought', () => {
     const variants = [
-      variant('S', { Size: 'S' }), variant('M', { Size: 'M' }, { StatusId: 3 }), variant('L', { Size: 'L' }),
+      variant('S', { Size: 'S' }), variant('M', { Size: 'M' }, { IsBuyable: false }), variant('L', { Size: 'L' }),
     ]
     const s = startSelection(variants, 'l')
     expect(canChoose(variants, s, 'Size', 'M')).toBe(false)
@@ -408,7 +412,7 @@ describe('showsSelector: whether there is a buyable variant to go to', () => {
   })
 
   it('shows it, with Clear selection, when no variant has facets at all', () => {
-    const plain = [variant('FOUR', {}, { StatusId: 3 }), variant('SINGLE', {})]
+    const plain = [variant('FOUR', {}, { IsBuyable: false }), variant('SINGLE', {})]
     const linked = startSelection(plain, 'four')
     expect(showsSelector(plain, linked)).toBe(true)
     expect(canClear(linked)).toBe(true)
@@ -418,7 +422,7 @@ describe('showsSelector: whether there is a buyable variant to go to', () => {
   it('hides it on the only buyable variant, or when nothing can be bought', () => {
     const twins = [variant('A', { Color: 'red' }), variant('B', { Color: 'red' }, { IsBuyable: false })]
     expect(showsSelector(twins, startSelection(twins, 'a'))).toBe(false)
-    const others = [variant('A', { Color: 'red' }), variant('B', { Color: 'blue' }, { StatusId: 3 })]
+    const others = [variant('A', { Color: 'red' }), variant('B', { Color: 'blue' }, { IsBuyable: false })]
     expect(showsSelector(others, startSelection(others, 'a'))).toBe(false)
     const none = [variant('A', { Color: 'red' }, { Price: 0 })]
     expect(showsSelector(none, startSelection(none, 'a'))).toBe(false)
@@ -465,12 +469,96 @@ describe('facetRows: the rows the page shows', () => {
 // Copilot on a5cb324: the basket button read only IsBuyable. It uses
 // isBuyable, the chips' own test.
 describe('isBuyable, for the chips and the basket button alike', () => {
-  it('needs status 1, IsBuyable and a price above 0', () => {
+  it("needs Norce's IsBuyable and a price above 0", () => {
     expect(isBuyable(variant('OK', {}))).toBe(true)
-    expect(isBuyable(variant('EXPIRING', {}, { StatusId: 3 }))).toBe(false)
     expect(isBuyable(variant('FREE', {}, { Price: 0 }))).toBe(false)
+    expect(isBuyable(variant('UNPRICED', {}, { Price: null }))).toBe(false)
     expect(isBuyable(variant('BLOCKED', {}, { IsBuyable: false }))).toBe(false)
+    expect(isBuyable(variant('UNKNOWN', {}, { IsBuyable: null }))).toBe(false)
     expect(isBuyable(null)).toBe(false)
+  })
+
+  // PEX-901: isBuyable required StatusId 1, so an Expiring item (status 3),
+  // which Norce still sells until its stock runs out, could not be bought. The
+  // open demo's winter jacket in green/L opened with the button off.
+  it('lets an Expiring item be bought, as Norce does', () => {
+    expect(isBuyable(variant('EXPIRING', {}, { StatusId: 3 }))).toBe(true)
+  })
+
+  it('reads IsBuyable, not the status', () => {
+    expect(isBuyable(variant('ACTIVE-BLOCKED', {}, { StatusId: 1, IsBuyable: false }))).toBe(false)
+  })
+
+  it('lets the chips select and reach an Expiring variant', () => {
+    const jacket = [
+      variant('GREEN-M', { Color: 'green', Size: 'M' }),
+      variant('GREEN-L', { Color: 'green', Size: 'L' }, { StatusId: 3 }),
+      variant('BLACK-L', { Color: 'black', Size: 'L' }),
+    ]
+    const linked = startSelection(jacket, 'green-l')
+    expect(partNo(linked)).toBe('GREEN-L')
+    expect(isBuyable(linked.variant)).toBe(true)
+    expect(partNo(click(jacket, startSelection(jacket, 'green-m'), ['Size', 'L']))).toBe('GREEN-L')
+    expect(partNo(click(jacket, clearSelection(jacket), ['Size', 'L'], ['Color', 'green']))).toBe('GREEN-L')
+    expect(partNo(startSelection([jacket[1]], 'shared'))).toBe('GREEN-L')
+    expect(cheapestBuyable([{ ...jacket[1], PriceIncVat: 125 }])?.PartNo).toBe('GREEN-L')
+  })
+})
+
+// PEX-901: a language switch from a variant without a name in the new culture
+// went to the product list. /api/uniquename now answers with the product's name
+// and the variant's Id, which the page puts in the address as ?variant=<Id>.
+describe('variantInAddress: the variant an address names', () => {
+  const jacket = [
+    variant('GREEN-M', { Color: 'green', Size: 'M' }, { Id: 11, UniqueName: 'jacket-green-m' }),
+    variant('GREEN-L', { Color: 'green', Size: 'L' }, { Id: 12, UniqueName: null }),
+  ]
+
+  it('is the variant by its own name', () => {
+    expect(variantInAddress(jacket, 'jacket-green-m')?.PartNo).toBe('GREEN-M')
+    expect(variantInAddress(jacket, 'jacket-green-m', 12)?.PartNo).toBe('GREEN-M')
+  })
+
+  it('is the variant by its Id on the shared name, when it has no name', () => {
+    expect(variantInAddress(jacket, 'jacket', 12)?.PartNo).toBe('GREEN-L')
+  })
+
+  it('is none for the shared name alone, or an Id that is no variant of it', () => {
+    expect(variantInAddress(jacket, 'jacket')).toBeNull()
+    expect(variantInAddress(jacket, 'jacket', 99)).toBeNull()
+  })
+
+  it('is where the page starts, with its chips on', () => {
+    const s = startSelection(jacket, 'jacket', 12)
+    expect(partNo(s)).toBe('GREEN-L')
+    expect(s.choices).toEqual({ Color: 'green', Size: 'L' })
+    expect(partNo(startSelection(jacket, 'jacket', 99))).toBe('GREEN-M')
+  })
+})
+
+// PEX-901: after Clear selection and a click in one of two rows, the stock line
+// showed the whole product's stock next to a From price for the chips that were
+// on. The page hides PartNo and stock while isChoiceOpen.
+describe('isChoiceOpen: the chips name no variant yet', () => {
+  const jacket = [
+    variant('GREEN-M', { Color: 'green', Size: 'M' }),
+    variant('BLACK-L', { Color: 'black', Size: 'L' }),
+  ]
+
+  it('is open after Clear selection, and while some rows are still open', () => {
+    const cleared = clearSelection(jacket)
+    expect(isChoiceOpen(jacket, cleared)).toBe(true)
+    expect(isChoiceOpen(jacket, click(jacket, cleared, ['Color', 'green']))).toBe(true)
+  })
+
+  it('is closed once every row has a chip on', () => {
+    const chosen = click(jacket, clearSelection(jacket), ['Color', 'green'], ['Size', 'M'])
+    expect(isChoiceOpen(jacket, chosen)).toBe(false)
+    expect(isChoiceOpen(jacket, startSelection(jacket, 'black-l'))).toBe(false)
+  })
+
+  it('is never open for a product without variants', () => {
+    expect(isChoiceOpen([], { choices: {}, variant: null })).toBe(false)
   })
 })
 
@@ -480,7 +568,7 @@ describe('cheapestBuyable', () => {
   it('is the buyable variant with the lowest price incl. VAT', () => {
     const variants = [
       variant('DEAR', {}, { PriceIncVat: 300 } as any),
-      variant('GONE', {}, { PriceIncVat: 50, StatusId: 3 } as any),
+      variant('GONE', {}, { PriceIncVat: 50, IsBuyable: false } as any),
       variant('CHEAP', {}, { PriceIncVat: 125 } as any),
     ]
     expect(cheapestBuyable(variants)?.PartNo).toBe('CHEAP')
@@ -496,6 +584,37 @@ describe('cheapestBuyable', () => {
     ]
     expect(cheapestBuyable(variants, { Color: 'blue' })?.PartNo).toBe('BLUE-L')
     expect(cheapestBuyable(variants, { Color: 'blue', Size: 'S' })?.PartNo).toBe('BLUE-S')
+  })
+})
+
+// PEX-901: valueKey read ValueKey ?? Value ?? ValueId ?? ValueCode. ValueKey and
+// ValueCode are not Norce fields, so a list value was keyed on Value, its text
+// in the requested culture.
+describe('valueKey: a list value is keyed on ValueId', () => {
+  const color = (Value: string, ValueId: number) => ({ Code: 'p_color', Name: 'Color', Value, ValueId })
+
+  it('gives the same key in every culture', () => {
+    expect(valueKey(color('Grön', 31))).toBe(valueKey(color('Green', 31)))
+    expect(valueKey(color('Green', 31))).toBe('31')
+  })
+
+  it('tells two values with the same text apart', () => {
+    expect(valueKey(color('Green', 31))).not.toBe(valueKey(color('Green', 33)))
+  })
+
+  it('keys a parametric that is not a list on its Value', () => {
+    expect(valueKey({ Code: 'p_length', Value: '120 cm', ValueId: null })).toBe('120 cm')
+  })
+
+  it('selects the same variant and chips in either culture', () => {
+    const jacket = (green: string, black: string) => [
+      { PartNo: 'GREEN', UniqueName: 'green', IsBuyable: true, Price: 100, VariantParametrics: [color(green, 31)] },
+      { PartNo: 'BLACK', UniqueName: 'black', IsBuyable: true, Price: 100, VariantParametrics: [color(black, 32)] },
+    ]
+    const sv = startSelection(jacket('Grön', 'Svart'), 'black')
+    const en = startSelection(jacket('Green', 'Black'), 'black')
+    expect(sv.choices).toEqual(en.choices)
+    expect(facetRows(jacket('Grön', 'Svart'))[0].values).toEqual([{ key: '31', name: 'Grön' }, { key: '32', name: 'Svart' }])
   })
 })
 

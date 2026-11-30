@@ -3,6 +3,31 @@
  * product's `Variants`: no Vue, no API, so every rule below has a unit test in
  * variantSelection.test.ts.
  *
+ * What comes from Norce, and what is this repo's choice. Copy the first part;
+ * the second is one way to build a picker, not something Norce asks for.
+ *
+ * From Norce:
+ * - `VariantParametrics` are a variant's facets: the values that tell it apart
+ *   from the product's other variants. They are what the chips show. A list
+ *   value is identified by `ValueId`, the same in every culture; `Value` is
+ *   its text in the requested culture, for display. A parametric that is not
+ *   a list has no `ValueId`, and its `Value` is the value itself.
+ * - `IsBuyable` says whether a variant can be bought. Norce sets it false for a
+ *   closed item and for one without a price, and the Product Service documents
+ *   it as the field that shows or hides the buy button:
+ *   https://docs.norce.io/api-reference/services/productservice/openapi-v1/schemas/product
+ *   Read it rather than `StatusId`: an Expiring item (status 3) is still sold
+ *   until its stock runs out, and the BFF asks for Active and Expiring alike.
+ *
+ * This repo's choices:
+ * - The selection rules below, Clear selection, the None chip for a variant
+ *   without a facet, and the From price while a row is open. Why they are what
+ *   they are: AGENTS.md, "The variant chips are pure functions".
+ * - A price above 0 on top of `IsBuyable`, so that the demo never offers an
+ *   item for free. A price of 0 is a real price in Norce.
+ * - `?variant=<Id>` on the product's shared name, for a variant that has no
+ *   name of its own in the culture (`variantInAddress`).
+ *
  * The chips come in rows, one per facet any variant has. A variant without a
  * facet has the value NONE in that row, with a chip of its own ("None"), so
  * every variant has exactly one value in every row and is chosen by its chips
@@ -39,21 +64,18 @@
  * so the chips and the basket button cannot disagree about it.
  */
 
-/** A parametric as `VariantParametrics` carries it. */
+/** The fields of a parametric in `VariantParametrics` that the chips read. */
 export interface ParametricLike {
   Code?: string | null
   Name?: string | null
-  ValueKey?: string | number | null
-  Value?: string | number | null
-  ValueId?: string | number | null
-  ValueCode?: string | number | null
-  ValueName?: string | null
+  Value?: string | null
+  ValueId?: number | null
 }
 
 /** The fields of a variant the selection reads. */
 export interface VariantLike {
+  Id?: number | null
   UniqueName?: string | null
-  StatusId?: number | null
   IsBuyable?: boolean | null
   Price?: number | null
   VariantParametrics?: ParametricLike[] | null
@@ -77,9 +99,14 @@ export function facetCode(pm: ParametricLike): string {
   return pm.Code || pm.Name || ''
 }
 
-/** The value a parametric carries, as the chips key it. */
+/**
+ * The value a parametric carries, as the chips key it: a list value's
+ * `ValueId`, and `Value` only for a parametric that is not a list. Never
+ * `Value` for a list value: that is the translated text, which two values can
+ * share and which changes with the culture.
+ */
 export function valueKey(pm: ParametricLike): string {
-  return String(pm.ValueKey ?? pm.Value ?? pm.ValueId ?? pm.ValueCode ?? '')
+  return pm.ValueId != null ? String(pm.ValueId) : String(pm.Value ?? '')
 }
 
 /** The facets a variant has. A facet without a code or a value is absent. */
@@ -118,7 +145,7 @@ export function facetRows(variants: readonly VariantLike[]): FacetRow[] {
       const key = valueKey(pm)
       if (!row || !key) continue
       if (row.name === row.code && pm.Name) row.name = pm.Name
-      if (!row.values.some(x => x.key === key)) row.values.push({ key, name: String(pm.ValueName ?? pm.Value ?? key) })
+      if (!row.values.some(x => x.key === key)) row.values.push({ key, name: pm.Value || key })
     }
   }
   return [...rows.values()].map(row => {
@@ -134,9 +161,13 @@ function valuesOf(variant: VariantLike, codes: readonly string[]): Facets {
   return Object.fromEntries(codes.map(c => [c, facets[c] ?? NONE]))
 }
 
-/** Active (StatusId 1), buyable and priced. Only such a variant can be chosen. */
+/**
+ * Norce's IsBuyable and a price above 0. Only such a variant can be chosen, and
+ * only such a variant, or product without variants, can be added to the basket.
+ * Not StatusId: see the top of this file.
+ */
 export function isBuyable(variant: VariantLike | null | undefined): boolean {
-  return !!variant && variant.StatusId === 1 && variant.IsBuyable === true && (variant.Price ?? 0) > 0
+  return !!variant && variant.IsBuyable === true && (variant.Price ?? 0) > 0
 }
 
 /**
@@ -156,6 +187,30 @@ export function isBuyable(variant: VariantLike | null | undefined): boolean {
 export function variantNamedBy<V extends VariantLike>(variants: readonly V[], uniqueName: string): V | null {
   const name = uniqueName.toLowerCase()
   return variants.find(v => v.UniqueName?.toLowerCase() === name) ?? null
+}
+
+/**
+ * The variant the address names: by its own unique name (`variantNamedBy`), or
+ * by `variantId` on the product's shared name. The language switch sends the
+ * shopper to the shared name with that Id when the variant has no name of its
+ * own in the new culture - see /api/uniquename in bff/index.js. An Id that is
+ * not one of the variants names nothing. Null for the shared name alone.
+ */
+export function variantInAddress<V extends VariantLike>(
+  variants: readonly V[], uniqueName: string, variantId?: number,
+): V | null {
+  return variantNamedBy(variants, uniqueName)
+    ?? (variantId === undefined ? null : variants.find(v => v.Id === variantId) ?? null)
+}
+
+/**
+ * Whether the chips leave a row open: the product has variants and the chips
+ * name none of them, after Clear selection or while nothing can be bought. The
+ * page then shows no PartNo and no stock, which would be the whole product's,
+ * and a From price instead of a price.
+ */
+export function isChoiceOpen<V>(variants: readonly unknown[], selection: Selection<V>): boolean {
+  return variants.length > 0 && selection.variant === null
 }
 
 /**
@@ -196,8 +251,10 @@ export function cheapestBuyable<V extends VariantLike & { PriceIncVat?: number |
  * on the first buyable variant when the address is the shared name. The chips
  * show the variant's values.
  */
-export function startSelection<V extends VariantLike>(variants: readonly V[], uniqueName: string): Selection<V> {
-  const variant = variantNamedBy(variants, uniqueName) ?? variants.find(isBuyable) ?? null
+export function startSelection<V extends VariantLike>(
+  variants: readonly V[], uniqueName: string, variantId?: number,
+): Selection<V> {
+  const variant = variantInAddress(variants, uniqueName, variantId) ?? variants.find(isBuyable) ?? null
   return { choices: variant ? valuesOf(variant, facetCodes(variants)) : {}, variant }
 }
 
