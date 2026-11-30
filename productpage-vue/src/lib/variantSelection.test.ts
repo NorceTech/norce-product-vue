@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   NONE, canChoose, canClear, cheapestBuyable, choose, clearSelection, facetCodes, facetRows, facetsOf, isBuyable,
-  isChoiceOpen, showsSelector, startSelection, variantInAddress, type Facets, type Selection, type VariantLike,
+  isChoiceOpen, showsSelector, startSelection, valueKey, variantInAddress, type Facets, type Selection,
+  type VariantLike,
 } from './variantSelection'
 
 // StatusId only to show that the selection does not read it.
 type V = VariantLike & { PartNo: string; StatusId?: number }
 
-// A variant with these facet values. Buyable unless told otherwise.
+// A variant with these facet values. Buyable unless told otherwise. The values
+// are parametrics that are not lists, so the key is the Value itself; list
+// values, keyed on ValueId, have tests of their own under valueKey.
 function variant(partNo: string, facets: Facets, extra: Partial<V> = {}): V {
   return {
     PartNo: partNo,
@@ -15,7 +18,7 @@ function variant(partNo: string, facets: Facets, extra: Partial<V> = {}): V {
     StatusId: 1,
     IsBuyable: true,
     Price: 100,
-    VariantParametrics: Object.entries(facets).map(([Code, ValueKey]) => ({ Code, Name: Code, ValueKey })),
+    VariantParametrics: Object.entries(facets).map(([Code, Value]) => ({ Code, Name: Code, Value })),
     ...extra,
   }
 }
@@ -581,6 +584,37 @@ describe('cheapestBuyable', () => {
     ]
     expect(cheapestBuyable(variants, { Color: 'blue' })?.PartNo).toBe('BLUE-L')
     expect(cheapestBuyable(variants, { Color: 'blue', Size: 'S' })?.PartNo).toBe('BLUE-S')
+  })
+})
+
+// PEX-901: valueKey read ValueKey ?? Value ?? ValueId ?? ValueCode. ValueKey and
+// ValueCode are not Norce fields, so a list value was keyed on Value, its text
+// in the requested culture.
+describe('valueKey: a list value is keyed on ValueId', () => {
+  const color = (Value: string, ValueId: number) => ({ Code: 'p_color', Name: 'Color', Value, ValueId })
+
+  it('gives the same key in every culture', () => {
+    expect(valueKey(color('Grön', 31))).toBe(valueKey(color('Green', 31)))
+    expect(valueKey(color('Green', 31))).toBe('31')
+  })
+
+  it('tells two values with the same text apart', () => {
+    expect(valueKey(color('Green', 31))).not.toBe(valueKey(color('Green', 33)))
+  })
+
+  it('keys a parametric that is not a list on its Value', () => {
+    expect(valueKey({ Code: 'p_length', Value: '120 cm', ValueId: null })).toBe('120 cm')
+  })
+
+  it('selects the same variant and chips in either culture', () => {
+    const jacket = (green: string, black: string) => [
+      { PartNo: 'GREEN', UniqueName: 'green', IsBuyable: true, Price: 100, VariantParametrics: [color(green, 31)] },
+      { PartNo: 'BLACK', UniqueName: 'black', IsBuyable: true, Price: 100, VariantParametrics: [color(black, 32)] },
+    ]
+    const sv = startSelection(jacket('Grön', 'Svart'), 'black')
+    const en = startSelection(jacket('Green', 'Black'), 'black')
+    expect(sv.choices).toEqual(en.choices)
+    expect(facetRows(jacket('Grön', 'Svart'))[0].values).toEqual([{ key: '31', name: 'Grön' }, { key: '32', name: 'Svart' }])
   })
 })
 
