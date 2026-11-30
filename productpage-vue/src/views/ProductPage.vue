@@ -509,6 +509,7 @@ function clearChoices() {
 import api from '@/services/api';
 import { useRoute, useRouter } from 'vue-router'
 import { useBasket } from '@/composables/useBasket'
+import { useCulture } from '@/composables/useCulture'
 import type { BasketItem } from '@/types'
 
 const router = useRouter();
@@ -598,9 +599,12 @@ watch(selectedVariant, () => { heroIndex.value = 0; lightboxIndex.value = null }
 //
 // The prop changes only while this page stays mounted, which is while the
 // unique name stays the same: a switch in the language selector, or Back to the
-// same name in another culture. Back to another name builds a new page instead
-// (the RouterView key in App.vue), and that page needs no lookup - its address
-// says which culture the name belongs to.
+// same name in another culture. Only the selector's address holds the old
+// culture's name. Back and Forward restore an address made in its own culture,
+// so they load it as written, ?variant= included: a lookup would read the
+// product as the old culture has it, where the name can mean another variant
+// or none. Back to another name builds a new page instead (the RouterView key
+// in App.vue), and that page needs no lookup either.
 //
 // Every switch takes a number, and leaving the page takes one too. A switch
 // that finds a newer number after an await has been overtaken - by another
@@ -609,18 +613,22 @@ watch(selectedVariant, () => { heroIndex.value = 0; lightboxIndex.value = null }
 let latestSwitch = 0;
 onUnmounted(() => { latestSwitch++ });
 
+const { lastNavigationFromSelector } = useCulture();
+
 watch(() => props.culture, async () => {
   // No load yet: the first one will ask in the new culture anyway. This is
   // App.vue moving an address with a culture the application does not offer,
   // just before it lets the first load start.
   if (!pageLoad) return;
+  // Read now: the router.replace below is a navigation of its own.
+  const fromSelector = lastNavigationFromSelector();
 
   const thisSwitch = ++latestSwitch;
   // The first load may still be on its way, in the old culture. Asking for the
   // old name in the new culture instead can find nothing, so wait for the Id.
   await pageLoad;
   if (thisSwitch !== latestSwitch) return;
-  if (!product.value) return loadPage();
+  if (!fromSelector || !product.value) return loadPage();
 
   try {
     // An address that named a variant asks for that variant's name in the new

@@ -13,7 +13,7 @@ const props = defineProps<{
   cultures: Culture[];
 }>();
 
-const { culture } = useCulture();
+const { culture, markSelectorSwitch } = useCulture();
 const router = useRouter();
 const route = useRoute();
 
@@ -21,10 +21,14 @@ const route = useRoute();
 // The router then sets the culture from the address. A push, not a replace, so
 // Back returns to the page in the language it was in. The product page moves on
 // to its unique name in the new language by itself - see ProductPage.vue. The
-// query goes along: a product page's ?variant= says which variant to keep.
+// query goes along: a product page's ?variant= says which variant to keep. The
+// mark tells the page that this address holds the old culture's name.
 const selectedCultureCode = computed({
   get: () => culture.value,
-  set: (val) => router.push({ params: { culture: val }, query: route.query })
+  set: (val) => {
+    markSelectorSwitch();
+    router.push({ params: { culture: val }, query: route.query });
+  },
 });
 </script>
 
