@@ -8,7 +8,10 @@
  *
  * From Norce:
  * - `VariantParametrics` are a variant's facets: the values that tell it apart
- *   from the product's other variants. They are what the chips show.
+ *   from the product's other variants. They are what the chips show. A list
+ *   value is identified by `ValueId`, the same in every culture; `Value` is
+ *   its text in the requested culture, for display. A parametric that is not
+ *   a list has no `ValueId`, and its `Value` is the value itself.
  * - `IsBuyable` says whether a variant can be bought. Norce sets it false for a
  *   closed item and for one without a price, and the Product Service documents
  *   it as the field that shows or hides the buy button:
@@ -61,15 +64,12 @@
  * so the chips and the basket button cannot disagree about it.
  */
 
-/** A parametric as `VariantParametrics` carries it. */
+/** The fields of a parametric in `VariantParametrics` that the chips read. */
 export interface ParametricLike {
   Code?: string | null
   Name?: string | null
-  ValueKey?: string | number | null
-  Value?: string | number | null
-  ValueId?: string | number | null
-  ValueCode?: string | number | null
-  ValueName?: string | null
+  Value?: string | null
+  ValueId?: number | null
 }
 
 /** The fields of a variant the selection reads. */
@@ -99,9 +99,14 @@ export function facetCode(pm: ParametricLike): string {
   return pm.Code || pm.Name || ''
 }
 
-/** The value a parametric carries, as the chips key it. */
+/**
+ * The value a parametric carries, as the chips key it: a list value's
+ * `ValueId`, and `Value` only for a parametric that is not a list. Never
+ * `Value` for a list value: that is the translated text, which two values can
+ * share and which changes with the culture.
+ */
 export function valueKey(pm: ParametricLike): string {
-  return String(pm.ValueKey ?? pm.Value ?? pm.ValueId ?? pm.ValueCode ?? '')
+  return pm.ValueId != null ? String(pm.ValueId) : String(pm.Value ?? '')
 }
 
 /** The facets a variant has. A facet without a code or a value is absent. */
@@ -140,7 +145,7 @@ export function facetRows(variants: readonly VariantLike[]): FacetRow[] {
       const key = valueKey(pm)
       if (!row || !key) continue
       if (row.name === row.code && pm.Name) row.name = pm.Name
-      if (!row.values.some(x => x.key === key)) row.values.push({ key, name: String(pm.ValueName ?? pm.Value ?? key) })
+      if (!row.values.some(x => x.key === key)) row.values.push({ key, name: pm.Value || key })
     }
   }
   return [...rows.values()].map(row => {
