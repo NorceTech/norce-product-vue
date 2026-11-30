@@ -320,11 +320,11 @@ response; it is no longer served directly.
 | `GET /api/products` | `ListProducts2` | `productlist.json` |
 | `GET /api/productfilters` | `ListProductFilters2` | `productfilters.json` |
 | `GET /api/productpage/:uniqueName` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName` and `ListFlags` in parallel, then `ListProductRelations` | the four below |
-| `GET /api/product/:uniqueName` | `GetProductByUniqueName` | `product.json` |
+| `GET /api/product/:uniqueName` | `GetProductByUniqueName` | `products/<culture>/`, else `product.json` |
 | `GET /api/relations/:productId` | `ListProductRelations` | `relations.json` |
 | `GET /api/promos/:uniqueName` | `ListPromotionsByProductUniqueName` | `promos.json` |
 | `GET /api/flags` | `ListFlags` | `flags.json` |
-| `GET /api/uniquename/:productId` | `GetProduct` | `product.json` |
+| `GET /api/uniquename/:productId` | `GetProduct` | `products/<culture>/`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata) | `cultures.json` |
 
 `/api/productpage` is what the product page calls. It returns
@@ -341,6 +341,17 @@ in the requested culture. Unique names are per culture, and
 product's default name, so a language switch on the product page cannot ask for
 the same name again. It asks for the new name by `Id`, which is the same in
 every culture, and moves there. Page loads still go by unique name.
+
+In mock mode the product comes from `mockdata/products/<culture>/`: one captured
+`GetProductByUniqueName` answer per product and culture, named after the
+product's unique name in that culture. Two Norce Open Demo products are
+captured, the softshell jacket and the chainsaw, both with variants, so the
+variant picker, variant addresses and the language switch work without
+credentials. A product's or a variant's name from either culture, or an `Id`,
+finds the capture in the requested culture; any other name or `Id` gets
+`product.json`, the Trejon Flexitrac, which has none. Promotions, flags and
+relations are one capture each, the same for every product. The requests that
+refresh all of these are in `fetchdata/fetch.http`.
 
 `/api/application` returns `{ Id, Name, Url, ClientId, ClientName, Cultures,
 PrimaryCulture }`. It used to be `/api/cultures` and threw away everything but

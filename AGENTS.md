@@ -41,11 +41,11 @@ adds. The tables are per branch — `storefront`'s stops after the basket.
 | `GET /api/products?culture=xx` | `ListProducts2` | `productlist.json` |
 | `GET /api/productfilters?culture=xx` | `ListProductFilters2` | `productfilters.json` |
 | `GET /api/productpage/:uniqueName?culture=xx` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName`, `ListFlags` in parallel, then `ListProductRelations` | the four below |
-| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `product.json` |
+| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `products/<culture>/*.json`, else `product.json` |
 | `GET /api/relations/:productId?culture=xx` | `ListProductRelations` | `relations.json` |
 | `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos.json` |
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
-| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `product.json` |
+| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/*.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
 | `GET /api/basket/:basketId` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
 | `POST /api/basket` | `CreateBasket` | in-memory |
@@ -159,3 +159,10 @@ call fall through to another tenant's fixtures.
 ## Updating Mock Data
 
 Use the HTTP files in `fetchdata/` to refresh `/mockdata` JSON files from a live Norce environment.
+
+The product fixtures are `mockdata/products/<culture>/<uniqueName>.json`, one capture per product and
+culture, and `mockProduct()` in `bff/index.js` picks the one whose product or variant matches the name
+or `Id` asked for, falling back to `product.json`. That function is mock scaffolding and says so; keep
+it the only mock code that knows about products, and keep the live calls free of it. A new product
+needs a request per culture in `fetch.http` and nothing else. The product list fixture is captured
+in sv-SE, so its links carry sv-SE names, which is why a name from either culture finds the product.
