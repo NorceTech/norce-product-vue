@@ -41,11 +41,11 @@ adds. The tables are per branch — `storefront`'s stops after the basket.
 | `GET /api/products?culture=xx` | `ListProducts2` | `productlist.json` |
 | `GET /api/productfilters?culture=xx` | `ListProductFilters2` | `productfilters.json` |
 | `GET /api/productpage/:uniqueName?culture=xx` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName`, `ListFlags` in parallel, then `ListProductRelations` | the four below |
-| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `product.json` |
+| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/relations/:productId?culture=xx` | `ListProductRelations` | `relations.json` |
 | `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos.json` |
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
-| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `product.json` |
+| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
 | `GET /api/basket/:basketId` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
 | `POST /api/basket` | `CreateBasket` | in-memory |
@@ -76,7 +76,10 @@ name them (the endpoint table in *Fetching Product Data*, the `/api/product/any-
 name — see `GetIdPartNoAndUniqueUrlNameByName`. So the page sends the `Id`, which is the same in
 every culture, gets the name back from `GetProduct` and `router.replace`s to it. Page loads still go
 by unique name, as the lessons teach. Back and Forward across a switch need no lookup: the culture
-is in the address, so each entry says which culture its name belongs to.
+is in the address, so each entry says which culture its name belongs to. When the name is the same
+in both, the page stays mounted and sees the culture change like a switch, so the language selector
+marks its own navigation (`markSelectorSwitch` in `useCulture`) and only that one is looked up;
+anything else is loaded as written.
 
 **An address names either the whole product or one variant.** The product's shared unique name and
 a variant's own unique name both find the same product. The product page selects the variant in
@@ -85,7 +88,10 @@ address is the shared name. Read the variant from `Variants`, not from the root:
 name the root carries that variant's `PartNo`, but its price and stock are still the whole
 product's (PEX-870, PROD-7699). A language switch on such a page sends the variant's `Id` with
 `variant=true`, and `/api/uniquename` answers with the variant's name, so the switch keeps the
-variant. The root's `UniqueName` is always the shared name, whichever `Id` was asked for. A link
+variant. A variant with no name in the new culture has no address of its own there: the answer is
+then the shared name and the variant's `variantId`, and the page goes to the shared name with
+`?variant=<Id>`, which `variantInAddress` reads. The language selector keeps the query, so the next
+switch keeps the variant too. That query is this repo's choice, not something Norce defines. The root's `UniqueName` is always the shared name, whichever `Id` was asked for. A link
 by the product's default name in another culture is found too, but neither the answer's names nor
 its root say which variant it meant, so it opens like the shared name — see `variantNamedBy`.
 
@@ -95,7 +101,9 @@ buyable variant has its value together with every other chip that is on, so a cl
 another chip and the page never shows a variant other than the chips do. On a sparse catalog that
 can leave no single click from one variant to another; **Clear selection** is the way there. A
 variant without a facet has a **None** chip of its own in that row, so it is chosen like any other,
-and the selector shows whenever there is a buyable variant to go to (`showsSelector`). Keep
+and the selector shows whenever there is a buyable variant to go to (`showsSelector`). Buyable is
+Norce's `IsBuyable` with a price above 0, never `StatusId`: an Expiring item (status 3) is sold
+until its stock runs out (PEX-901). The chips and the basket button read the same `isBuyable`. Keep
 the rules in that file's header, and change a rule there and in its test, never by ranking
 candidates in the page: every ranking tried on PEX-884 left some variant unreachable or moved a
 chip the shopper had not clicked.
@@ -159,3 +167,15 @@ call fall through to another tenant's fixtures.
 ## Updating Mock Data
 
 Use the HTTP files in `fetchdata/` to refresh `/mockdata` JSON files from a live Norce environment.
+
+The product fixtures are `mockdata/products/<culture>/<uniqueName>.json`, what
+`GetProductByUniqueName` answered for that name in that culture: one per product's shared name and one
+per variant's own name, because Norce answers a variant's name with that variant's `Id` and `PartNo`
+at the root. Capture that answer rather than imitate it in code. `bff/mockProducts.js` picks the
+capture; it is mock scaffolding and says so, it is the only mock code that knows about products, and
+the live calls stay free of it. A name it lacks in the asked culture - the product list fixture has
+sv-SE names only - or an `Id` gets the product's capture by its shared name; anything else gets
+`product.json`. A new product needs a request per name and culture in `fetch.http` and nothing else.
+
+Mock mode does not filter: `/api/products` returns `productlist.json` whatever the query. That is a
+limitation, not a gap to fill with filtering code in the mock.

@@ -53,7 +53,9 @@
             {{ $t('productPage.vatAmountSuffix') }}
           </p>
 
-          <p class="text-sm mb-2">
+          <!-- None while the chips leave a facet open either: the root's stock is
+               the whole product's, next to a From price for the chips that are on. -->
+          <p v-if="!choiceOpen" class="text-sm mb-2">
             {{ $t('productPage.inStock') }}
             <span class="in-stock">{{ currentItem?.OnHand?.Value }} {{ $t('productPage.stockUnit') }}</span>
             &nbsp;·&nbsp;
@@ -267,8 +269,8 @@ import {cdnImg, getAlt, parseNorcedate, showFlag, fileUrl, formatMoney, decodeEn
 
 import type { Product, Promotion, RelationGroup, Flag } from '@/types'
 import {
-  NONE, canChoose, canClear, cheapestBuyable, choose, clearSelection, facetRows, isBuyable, showsSelector,
-  startSelection, variantNamedBy, type Selection,
+  NONE, canChoose, canClear, cheapestBuyable, choose, clearSelection, facetRows, isBuyable, isChoiceOpen,
+  showsSelector, startSelection, variantInAddress, type Selection,
 } from '@/lib/variantSelection'
 
 type DebugPopup = { show: (errors: { context: string; message: string }[]) => void }
@@ -517,7 +519,7 @@ const variantFacets = computed(() => facetRows(variants.value))
 const variants = computed<Product[]>(() => product.value?.Variants ?? [])
 
 // The chips leave a facet open: no variant is selected, so nothing can be added.
-const choiceOpen = computed(() => variants.value.length > 0 && !selection.value.variant)
+const choiceOpen = computed(() => isChoiceOpen(variants.value, selection.value))
 
 // The same test the chips use, so the button never offers what they rule out.
 const canAddToBasket = computed(() => isBuyable(variants.value.length ? selection.value.variant : product.value))
@@ -532,11 +534,21 @@ function clearChoices() {
 }
 
 import api from '@/services/api';
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useBasket } from '@/composables/useBasket'
+import { useCulture } from '@/composables/useCulture'
 import type { BasketItem } from '@/types'
 
 const router = useRouter();
+const route = useRoute();
+
+// `?variant=<Id>` on the shared name: the variant the language switch kept,
+// when it has no name of its own in this culture - see variantInAddress.
+function variantIdInAddress(): number | undefined {
+  const id = Number(route.query.variant);
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+}
+
 const globalCulture = inject('culture') as Ref<string>; 
 const isCultureInitialized = inject('isCultureInitialized') as Ref<boolean>; 
 const { addItem } = useBasket()
@@ -573,7 +585,7 @@ async function fetchProductData() {
     // the variant the address named is the one in Variants with that name. Only
     // an address that names the whole product starts on the first buyable one.
     // The chips start on that variant's values.
-    selection.value = startSelection(p?.Variants ?? [], props.uniqueName);
+    selection.value = startSelection(p?.Variants ?? [], props.uniqueName, variantIdInAddress());
 
   } catch (error: any) {
     exists = error.response?.status !== 404;
@@ -614,9 +626,12 @@ watch(selectedVariant, () => { heroIndex.value = 0; lightboxIndex.value = null }
 //
 // The prop changes only while this page stays mounted, which is while the
 // unique name stays the same: a switch in the language selector, or Back to the
-// same name in another culture. Back to another name builds a new page instead
-// (the RouterView key in App.vue), and that page needs no lookup - its address
-// says which culture the name belongs to.
+// same name in another culture. Only the selector's address holds the old
+// culture's name. Back and Forward restore an address made in its own culture,
+// so they load it as written, ?variant= included: a lookup would read the
+// product as the old culture has it, where the name can mean another variant
+// or none. Back to another name builds a new page instead (the RouterView key
+// in App.vue), and that page needs no lookup either.
 //
 // Every switch takes a number, and leaving the page takes one too. A switch
 // that finds a newer number after an await has been overtaken - by another
@@ -625,32 +640,47 @@ watch(selectedVariant, () => { heroIndex.value = 0; lightboxIndex.value = null }
 let latestSwitch = 0;
 onUnmounted(() => { latestSwitch++ });
 
+const { lastNavigationFromSelector } = useCulture();
+
 watch(() => props.culture, async () => {
   // No load yet: the first one will ask in the new culture anyway. This is
   // App.vue moving an address with a culture the application does not offer,
   // just before it lets the first load start.
   if (!pageLoad) return;
+  // Read now: the router.replace below is a navigation of its own.
+  const fromSelector = lastNavigationFromSelector();
 
   const thisSwitch = ++latestSwitch;
   // The first load may still be on its way, in the old culture. Asking for the
   // old name in the new culture instead can find nothing, so wait for the Id.
   await pageLoad;
   if (thisSwitch !== latestSwitch) return;
-  if (!product.value) return loadPage();
+  if (!fromSelector || !product.value) return loadPage();
 
   try {
     // An address that named a variant asks for that variant's name in the new
-    // culture, so the switch keeps the variant. Otherwise the product's.
-    const named = variantNamedBy(variants.value, props.uniqueName);
-    const { uniqueName } = await (named
+    // culture, so the switch keeps the variant. Otherwise the product's. A
+    // variant without a name there gets the product's name and its own Id
+    // back, which goes in the address as ?variant=.
+    const named = variantInAddress(variants.value, props.uniqueName, variantIdInAddress());
+    const { uniqueName, variantId } = await (named
       ? api.getUniqueName(named.Id, { variant: true })
       : api.getUniqueName(product.value.Id)).then(r => r.data);
     if (thisSwitch !== latestSwitch) return;
+    const target = {
+      name: 'ProductPage', params: { uniqueName }, query: variantId ? { variant: String(variantId) } : {},
+    };
     if (uniqueName !== props.uniqueName) {
       // replace, not push: Back should not lead to the old name, which this
       // culture does not know.
-      await router.replace({ name: 'ProductPage', params: { uniqueName } });
+      await router.replace(target);
       return;
+    }
+    // The same name, so the same page: it stays and loads below, with the
+    // ?variant= the new culture needs.
+    if (target.query.variant !== route.query.variant) {
+      await router.replace(target);
+      if (thisSwitch !== latestSwitch) return;
     }
   } catch (error: any) {
     if (thisSwitch !== latestSwitch) return;

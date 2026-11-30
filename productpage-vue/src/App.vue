@@ -99,7 +99,9 @@ onMounted(async () => {
       const current = globalCulture.value;
       const valid = cultures.value.find(c => c.Code === current);
       if (!valid && data.PrimaryCulture) {
-        await router.replace({ params: { culture: data.PrimaryCulture } });
+        // The query goes along, as in the language selector: ?variant= on a
+        // product page.
+        await router.replace({ params: { culture: data.PrimaryCulture }, query: route.query });
       }
     } else {
       console.error('GetApplication returned no culture list:', data);

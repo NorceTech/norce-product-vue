@@ -18,6 +18,7 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const mockBasket = require('./mockBasket');
+const { mockProduct } = require('./mockProducts');
 
 const app = express();
 const logRequests = process.env.LOG_REQUESTS !== 'false';
@@ -362,8 +363,8 @@ function buildContextParams(source) {
 // parameters and its cache key and makes exactly one request through fetchData,
 // so the routes below only decide which calls to make and in what order - and
 // how long each may take, through `timeout`, which goes on to fetchData. In
-// mock mode each returns its fixture - the same captured answer whatever the
-// name or id - which keeps that order identical in both modes.
+// mock mode each returns its fixture, the product through mockProducts.js, which
+// keeps that order identical in both modes.
 
 // Norce sends what a product costs the merchant along with what it sells for:
 // CostPurchase and CostUnit, "included for margin calculations". The product
@@ -381,7 +382,7 @@ function withoutCosts(product) {
 
 // Norce Product Service — a single product by its unique name (slug)
 async function getProduct(uniqueName, culture, timeout = 0) {
-    if (useMockData) return withoutCosts(readFixture('product.json'));
+    if (useMockData) return withoutCosts(mockProduct(culture, { uniqueName }));
 
     const queryParams = new URLSearchParams({
         format: 'json',
@@ -397,7 +398,7 @@ async function getProduct(uniqueName, culture, timeout = 0) {
 // Norce Product Service — a single product by its internal Id. Unlike the
 // unique name, the Id is the same in every culture.
 async function getProductById(productId, culture) {
-    if (useMockData) return readFixture('product.json');
+    if (useMockData) return mockProduct(culture, { id: productId });
 
     const queryParams = new URLSearchParams({
         format: 'json',
@@ -527,16 +528,23 @@ app.get('/api/uniquename/:productId', async (req, res) => {
             res.status(404).json({ error: 'Product not found' });
             return;
         }
-        const named = req.query.variant === 'true'
-            ? (product.Variants ?? []).find(v => String(v.Id) === req.params.productId) ?? product
-            : product;
+        const variant = req.query.variant === 'true'
+            ? (product.Variants ?? []).find(v => String(v.Id) === req.params.productId)
+            : undefined;
+        if (variant?.UniqueName) {
+            res.json({ uniqueName: variant.UniqueName });
+            return;
+        }
         // PIM builds the unique URL from the name, so a product with no name in
         // this culture has no page in it either.
-        if (!named.UniqueName) {
+        if (!product.UniqueName) {
             res.status(404).json({ error: 'Product has no unique name in this culture' });
             return;
         }
-        res.json({ uniqueName: named.UniqueName });
+        // A variant without a name of its own here is still on the product's
+        // page. Its Id comes back too, so the page can select it - this repo's
+        // choice of address, ?variant=<Id>, not something Norce defines.
+        res.json({ uniqueName: product.UniqueName, ...(variant && { variantId: variant.Id }) });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch product data' });
     }

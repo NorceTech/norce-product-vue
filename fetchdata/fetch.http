@@ -64,6 +64,123 @@ applicationId: {{application_id}}
 >>! ../mockdata/product.json
 
 
+### Products with variants, for mock mode: one file per name and culture in
+# mockdata/products/<culture>/<uniqueName>.json - the product's shared name and
+# each variant's own name, which Norce answers with that variant's Id and PartNo
+# at the root. bff/mockProducts.js picks the one asked for. Unique names are per
+# culture, so each culture has its own requests.
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=blaklader-4949-softshell-jacket-anthracite-green&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/blaklader-4949-softshell-jacket-anthracite-green.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=blaklader-4949-softshelljacka-antracit-gron&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/blaklader-4949-softshelljacka-antracit-gron.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xp-g-mark-ii-chainsaw&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/husqvarna-550-xp-g-mark-ii-chainsaw.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xp-g-mark-ii-motorsag&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/husqvarna-550-xp-g-mark-ii-motorsag.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-s&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/jacket-softshell-pro-anthracite-green-s.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-xs&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/jacket-softshell-pro-anthracite-green-xs.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-l&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/jacket-softshell-pro-anthracite-green-l.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-m&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/jacket-softshell-pro-anthracite-green-m.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xpg-mark-ii-chainsaw-13&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/husqvarna-550-xpg-mark-ii-chainsaw-13.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xpg-mark-ii-chainsaw-15&statusSeed=1,3&cultureCode=en-GB
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/en-GB/husqvarna-550-xpg-mark-ii-chainsaw-15.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-s&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/jacket-softshell-pro-anthracite-green-s.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-xs&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/jacket-softshell-pro-anthracite-green-xs.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-l&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/jacket-softshell-pro-anthracite-green-l.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=jacket-softshell-pro-anthracite-green-m&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/jacket-softshell-pro-anthracite-green-m.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xpg-mark-ii-motorsag-13&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/husqvarna-550-xpg-mark-ii-motorsag-13.json
+
+###
+GET {{api_base}}{{product_service}}/GetProductByUniqueName?format=json&uniqueName=husqvarna-550-xpg-mark-ii-chainsaw-15&statusSeed=1,3&cultureCode=sv-SE
+Authorization: Bearer {{token}}
+applicationId: {{application_id}}
+
+>>! ../mockdata/products/sv-SE/husqvarna-550-xpg-mark-ii-chainsaw-15.json
+
+
 ### Get relations by product Id
 GET {{api_base}}{{product_service}}/ListProductRelations?format=json&productId={{productId}}&statusSeed=1,3&cultureCode={{culture}}
 Content-Type: application/json
