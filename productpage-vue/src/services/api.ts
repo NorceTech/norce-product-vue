@@ -67,7 +67,9 @@ export default {
   // culture and the Id does not, so a language switch goes through the Id.
   // `variant: true` asks for that variant's own name rather than the product's.
   getUniqueName(productId: number, options: { variant?: boolean } = {}) {
-    return apiClient.get<{ uniqueName: string }>(`/uniquename/${productId}`, {
+    // variantId: only when a variant was asked for and has no name in this
+    // culture, so uniqueName is the product's - see /api/uniquename.
+    return apiClient.get<{ uniqueName: string; variantId?: number }>(`/uniquename/${productId}`, {
       params: options.variant ? { variant: true } : undefined,
     });
   },

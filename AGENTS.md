@@ -81,7 +81,10 @@ address is the shared name. Read the variant from `Variants`, not from the root:
 name the root carries that variant's `PartNo`, but its price and stock are still the whole
 product's (PEX-870, PROD-7699). A language switch on such a page sends the variant's `Id` with
 `variant=true`, and `/api/uniquename` answers with the variant's name, so the switch keeps the
-variant. The root's `UniqueName` is always the shared name, whichever `Id` was asked for. A link
+variant. A variant with no name in the new culture has no address of its own there: the answer is
+then the shared name and the variant's `variantId`, and the page goes to the shared name with
+`?variant=<Id>`, which `variantInAddress` reads. The language selector keeps the query, so the next
+switch keeps the variant too. That query is this repo's choice, not something Norce defines. The root's `UniqueName` is always the shared name, whichever `Id` was asked for. A link
 by the product's default name in another culture is found too, but neither the answer's names nor
 its root say which variant it meant, so it opens like the shared name — see `variantNamedBy`.
 
@@ -91,7 +94,9 @@ buyable variant has its value together with every other chip that is on, so a cl
 another chip and the page never shows a variant other than the chips do. On a sparse catalog that
 can leave no single click from one variant to another; **Clear selection** is the way there. A
 variant without a facet has a **None** chip of its own in that row, so it is chosen like any other,
-and the selector shows whenever there is a buyable variant to go to (`showsSelector`). Keep
+and the selector shows whenever there is a buyable variant to go to (`showsSelector`). Buyable is
+Norce's `IsBuyable` with a price above 0, never `StatusId`: an Expiring item (status 3) is sold
+until its stock runs out (PEX-901). The chips and the basket button read the same `isBuyable`. Keep
 the rules in that file's header, and change a rule there and in its test, never by ranking
 candidates in the page: every ranking tried on PEX-884 left some variant unreachable or moved a
 chip the shopper had not clicked.

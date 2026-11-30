@@ -431,16 +431,23 @@ app.get('/api/uniquename/:productId', async (req, res) => {
             res.status(404).json({ error: 'Product not found' });
             return;
         }
-        const named = req.query.variant === 'true'
-            ? (product.Variants ?? []).find(v => String(v.Id) === req.params.productId) ?? product
-            : product;
+        const variant = req.query.variant === 'true'
+            ? (product.Variants ?? []).find(v => String(v.Id) === req.params.productId)
+            : undefined;
+        if (variant?.UniqueName) {
+            res.json({ uniqueName: variant.UniqueName });
+            return;
+        }
         // PIM builds the unique URL from the name, so a product with no name in
         // this culture has no page in it either.
-        if (!named.UniqueName) {
+        if (!product.UniqueName) {
             res.status(404).json({ error: 'Product has no unique name in this culture' });
             return;
         }
-        res.json({ uniqueName: named.UniqueName });
+        // A variant without a name of its own here is still on the product's
+        // page. Its Id comes back too, so the page can select it - this repo's
+        // choice of address, ?variant=<Id>, not something Norce defines.
+        res.json({ uniqueName: product.UniqueName, ...(variant && { variantId: variant.Id }) });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch product data' });
     }
