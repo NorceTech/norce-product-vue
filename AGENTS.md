@@ -76,7 +76,10 @@ name them (the endpoint table in *Fetching Product Data*, the `/api/product/any-
 name — see `GetIdPartNoAndUniqueUrlNameByName`. So the page sends the `Id`, which is the same in
 every culture, gets the name back from `GetProduct` and `router.replace`s to it. Page loads still go
 by unique name, as the lessons teach. Back and Forward across a switch need no lookup: the culture
-is in the address, so each entry says which culture its name belongs to.
+is in the address, so each entry says which culture its name belongs to. When the name is the same
+in both, the page stays mounted and sees the culture change like a switch, so the language selector
+marks its own navigation (`markSelectorSwitch` in `useCulture`) and only that one is looked up;
+anything else is loaded as written.
 
 **An address names either the whole product or one variant.** The product's shared unique name and
 a variant's own unique name both find the same product. The product page selects the variant in

@@ -65,8 +65,9 @@ const router = createRouter({
 // After the navigation, not before: a view that is being left must not see the
 // new culture while it is still mounted, or it would reload itself in a
 // language it is about to stop showing.
-const { updateCulture } = useCulture();
+const { updateCulture, settleNavigation } = useCulture();
 router.afterEach((to, from, failure) => {
+  settleNavigation();
   if (!failure && to.params.culture) {
     updateCulture(to.params.culture);
   }
