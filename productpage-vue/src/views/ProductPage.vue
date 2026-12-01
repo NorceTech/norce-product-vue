@@ -469,13 +469,10 @@ const visibleParametrics = computed(() => {
       .sort((a, b) => a.GroupId - b.GroupId || a.SortOrder - b.SortOrder)
 })
 
-
-// Flatten relation groups - Norce may nest products under group.Products or group.Relations.Items
+// ListProductRelations answers with one group per relation type, and a group's
+// products are in Relations.Items - see types/Relations.ts.
 const flatGroups = computed(() =>
-    relations.value.map(g => ({ // Use relations ref from ProductPage
-      ...g,
-      Products: (g as any).Products ?? (g as any).Relations?.Items ?? []
-    }))
+    relations.value.map(g => ({ ...g, Products: g.Relations.Items }))
 )
 
 

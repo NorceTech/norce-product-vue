@@ -42,6 +42,9 @@ const cacheDuration = 3600 * 1000; // 1 hour
 // single-call routes, the product list and the metadata reads make one round
 // and keep the browser's full 15 s.
 const pageCallTimeout = 4000;
+// How long before a token expires the BFF stops using it and asks for a new
+// one - see getAuthToken. The length is this sample's choice, not a Norce rule.
+const tokenExpiryMargin = 60 * 1000;
 
 const apiConfig = {
     api_base: process.env.API_BASE,
@@ -175,7 +178,13 @@ async function getAuthToken(timeout = 0) {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
         });
         const token = response.data.access_token;
-        cache.put('authToken', token, response.data.expires_in * 1000);
+        // Norce says how long the token lives in expires_in, in seconds. It is
+        // kept a little shorter than that: cached for the full time, a call
+        // made just before expiry would carry a token that has run out when
+        // Norce reads it, and get a 401. A token that lives no longer than the
+        // margin is used for this call and not kept.
+        const keepFor = response.data.expires_in * 1000 - tokenExpiryMargin;
+        if (keepFor > 0) cache.put('authToken', token, keepFor);
         return token;
     } catch (error) {
         console.error('Failed to fetch auth token:', error);
@@ -676,9 +685,9 @@ function shapeApplication(appData) {
         Id: appData?.Id ?? null,
         Name: appData?.Name ?? null,
         Url: appData?.Url ?? null,
-        // The client owning this application. The media CDN serves each client
-        // under its own id, so the frontend uses this to build image URLs -
-        // that way switching APPLICATION_ID switches the images too.
+        // The client owning this application. Image addresses are not built
+        // from it: the media CDN host is configuration, see cdnImg in
+        // useHelpers.ts.
         ClientId: appData?.Client?.Id ?? null,
         ClientName: appData?.Client?.Name ?? null,
         Cultures: cultures,

@@ -4,7 +4,6 @@ import { RouterView, RouterLink, useRoute, useRouter } from 'vue-router'
 import api, { setBffHealthCallback } from '@/services/api'
 import LanguageSelector from '@/components/LanguageSelector.vue'
 import { useCulture } from '@/composables/useCulture'
-import { setMediaClient } from '@/composables/useHelpers'
 import { useBasket } from '@/composables/useBasket'
 import CartDrawer from '@/components/CartDrawer.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -55,8 +54,7 @@ const router = useRouter();
 const pageKey = computed(() => route.path.replace(/^\/[^/]*/, ''));
 
 // Demo-only storefront theme - not part of the lesson, see useTheme.ts.
-// Loaded after the application (the logo needs the media client id) and again
-// on every culture switch.
+// Loaded after the application and again on every culture switch.
 const { loadTheme } = useTheme();
 watch(globalCulture, () => { loadTheme(); });
 
@@ -76,9 +74,6 @@ onMounted(async () => {
     const { data } = await api.getApplication();
 
     applicationName.value = data?.Name ?? '';
-    // Images are served per client, so the CDN follows whichever application
-    // the BFF is pointed at.
-    setMediaClient(data?.ClientId);
     if (applicationName.value) {
       document.title = applicationName.value;
     }

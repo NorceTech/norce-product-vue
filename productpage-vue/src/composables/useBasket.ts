@@ -14,11 +14,14 @@ let isInitialized = false
 /**
  * Basket calls run one at a time.
  *
- * Norce renumbers LineNo when a row is removed, so two removes in flight at once
- * delete the wrong product: the first response turns line 2 into line 1, and the
- * second request - addressed to the line 1 that used to be line 2 - lands on it.
- * Two quick adds on an empty basket are the same problem one step earlier, where
- * they create two baskets and one of them is forgotten.
+ * Two quick adds on an empty basket would otherwise both find no basket id, and
+ * each create a basket: two baskets in Norce, one of them forgotten. And every
+ * answer is the whole basket, so with two calls in flight the one that answers
+ * last decides what the drawer shows, whichever was sent last.
+ *
+ * It is not about line numbers. Norce does not renumber LineNo when a row is
+ * removed: the other rows keep theirs, and a new row gets the highest number
+ * plus one.
  *
  * isLoading is still exported, and the drawer disables its controls on it. That
  * is the visible half; this is the half that holds even when a click slips
@@ -108,8 +111,7 @@ function buildItemPayload(item: BasketItem) {
  * Re-read the basket after a failed mutation.
  *
  * A timeout aborts our wait, not the server's work: the row may well have been
- * added. Reporting a bare failure invites a retry that adds it a second time, or
- * deletes a line number that has since been renumbered onto a different product.
+ * added. Reporting a bare failure invites a retry that adds it a second time.
  * Reading the basket back means the page shows what is actually there, and the
  * error says the last action's outcome is unknown rather than that it failed.
  *
@@ -320,13 +322,13 @@ async function clearBasket() {
   const { culture } = useCulture()
 
   try {
-    // Delete product rows from the last line up: removing a row renumbers the
-    // ones after it. Fee rows are left to Norce, which removes them itself.
+    // Delete the product rows one by one, in any order: a row keeps its LineNo
+    // when another is removed. Fee rows are left to Norce, which removes them
+    // itself.
     const lineNos = current.Items
       .filter(isProductRow)
       .map((item) => item.LineNo)
       .filter((lineNo): lineNo is number => typeof lineNo === 'number')
-      .sort((a, b) => b - a)
 
     for (const lineNo of lineNos) {
       await api.deleteBasketItem(current.Id, lineNo, { culture: culture.value })

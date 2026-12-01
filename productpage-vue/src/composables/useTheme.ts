@@ -72,8 +72,7 @@ function applyTheme(next: Theme) {
     loadFont(next.LogoFont);
 }
 
-// Call after the application has loaded: the logo URL needs the media client
-// id that App.vue sets from GetApplication. The api client adds the culture.
+// The api client adds the culture.
 async function loadTheme() {
     const request = ++latestRequest;
     let next: Theme = {};
