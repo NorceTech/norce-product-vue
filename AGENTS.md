@@ -43,11 +43,11 @@ Dependency bumps follow the same rule. `.github/dependabot.yml` sends version up
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
 | `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
-| `GET /api/basket/:basketId` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
-| `POST /api/basket` | `CreateBasket` | in-memory |
-| `POST /api/basket/:basketId/items` | `InsertBasketItem` | in-memory |
-| `PUT /api/basket/:basketId/items/:itemId` | `UpdateBasketItem` | in-memory |
-| `DELETE /api/basket/:basketId/items/:lineNo` | `DeleteBasketItem` | in-memory |
+| `GET /api/basket/:basketId?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
+| `POST /api/basket?culture=xx` | `CreateBasket` | in-memory |
+| `POST /api/basket/:basketId/items?culture=xx` | `InsertBasketItem` | in-memory |
+| `PUT /api/basket/:basketId/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
+| `DELETE /api/basket/:basketId/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
 
 The product page makes one call, `/api/productpage`. The BFF composes it from `getProduct`,
 `getPromos` and `getFlags` in parallel, then `getRelations` on the product's `Id` — one function per
@@ -108,6 +108,24 @@ The basket endpoints take only `PartNo` and `Quantity` from the browser — see 
 Forwarding a client-supplied price to `InsertBasketItem` is a price manipulation hole, and the wrong
 pattern to copy into a real storefront. `CreateBasket` here sets no payment or delivery method:
 choosing those is checkout's job.
+
+**The basket's context is set by the BFF, never read from the browser.** A basket route takes the
+culture from the query and the basket and row ids from its path. Everything else Norce is told comes
+from `basketParams()`: no `pricelistSeed`, no `currencyId`, and `createdBy` and `ipAddress` stated by
+the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
+the client's price lists in it, so a forwarded seed is a price hole: on Norce Open Demo, article
+100015 was 249 kr in a basket without a seed and 72.99 kr with `pricelistSeed=22`, a member price
+list that is not on the application (PEX-904). The ids from the path go through `URLSearchParams`
+too. Express decodes a route parameter, so written straight into the address, a basket id sent as
+`5%26pricelistSeed%3D22` would put the seed back.
+
+`UpdateBasketItem` needs `PartNo` next to the row's `Id`. Norce finds the row by the `Id`, but
+answers 500 "Basket item must have PartNo." without one, so the update route sends both through
+`toBasketItem()` and answers 400 when `PartNo` is missing, in mock mode too.
+
+A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
+in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
+request; a throw from `mockBasket.js` used to do exactly that.
 
 `GET /api/theme?culture=xx` (`GetProductByPartNo`, `theme.json`) is left out of the table on purpose: it is demo plumbing in `bff/theme.js`, not part of what the lessons teach.
 
