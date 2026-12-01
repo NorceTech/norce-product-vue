@@ -252,10 +252,18 @@ async function sendData(method, url, data) {
 // PriceListLocked ties the row to a price list. Forwarding the request body
 // would hand both to the browser, which is a price manipulation hole and the
 // wrong pattern to copy into a real storefront.
+//
+// It never throws, whatever the body holds, and the routes call it before
+// their try for that reason. A PartNo or a Quantity is text or a number here;
+// anything else is refused, not converted. JSON can carry an object that
+// String() and Number() throw on - {"PartNo": {"toString": 1}} is one - and
+// that throw used to stop the BFF.
 function toBasketItem(raw) {
-    if (!raw || !raw.PartNo) return null;
+    const isTextOrNumber = (value) => typeof value === 'string' || typeof value === 'number';
 
-    const quantity = Number(raw.Quantity);
+    if (!isTextOrNumber(raw?.PartNo) || !raw.PartNo) return null;
+
+    const quantity = isTextOrNumber(raw.Quantity) ? Number(raw.Quantity) : NaN;
     return {
         PartNo: String(raw.PartNo),
         Quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1

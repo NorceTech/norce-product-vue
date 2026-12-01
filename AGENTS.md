@@ -125,7 +125,9 @@ answers 500 "Basket item must have PartNo." without one, so the update route sen
 
 A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
 in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
-request; a throw from `mockBasket.js` used to do exactly that.
+request; a throw from `mockBasket.js` used to do exactly that. `toBasketItem()` runs before the
+`try`, so it must never throw: a `PartNo` or `Quantity` that is not text or a number is refused, not
+converted, because JSON can carry an object that `String()` throws on (`{"PartNo": {"toString": 1}}`).
 
 `GET /api/theme?culture=xx` (`GetProductByPartNo`, `theme.json`) is left out of the table on purpose: it is demo plumbing in `bff/theme.js`, not part of what the lessons teach.
 
