@@ -10,8 +10,10 @@
  * - `VariantParametrics` are a variant's facets: the values that tell it apart
  *   from the product's other variants. They are what the chips show. A list
  *   value is identified by `ValueId`, the same in every culture; `Value` is
- *   its text in the requested culture, for display. A parametric that is not
- *   a list has no `ValueId`, and its `Value` is the value itself.
+ *   its text in the requested culture, for display. A multi-select has several
+ *   values and no `ValueId`: their ids are in `ValueIdSeed` ("40, 30"), and
+ *   `Value` is their texts, joined the same way. Any other parametric has
+ *   neither id, and its `Value` is the value itself.
  * - `IsBuyable` says whether a variant can be bought. Norce sets it false for a
  *   closed item and for one without a price, and the Product Service documents
  *   it as the field that shows or hides the buy button:
@@ -70,6 +72,7 @@ export interface ParametricLike {
   Name?: string | null
   Value?: string | null
   ValueId?: number | null
+  ValueIdSeed?: string | null
 }
 
 /** The fields of a variant the selection reads. */
@@ -101,12 +104,19 @@ export function facetCode(pm: ParametricLike): string {
 
 /**
  * The value a parametric carries, as the chips key it: a list value's
- * `ValueId`, and `Value` only for a parametric that is not a list. Never
- * `Value` for a list value: that is the translated text, which two values can
- * share and which changes with the culture.
+ * `ValueId`, a multi-select's ids from `ValueIdSeed`, and `Value` only for a
+ * parametric that has neither. Never `Value` for a list value or a
+ * multi-select: that is the translated text, which two values can share and
+ * which changes with the culture.
+ *
+ * Norce lists a multi-select's ids by the values' sort order, which settles
+ * nothing between two values with the same one. The key sorts the ids, so the
+ * same values are the same chip in whichever order they come.
  */
 export function valueKey(pm: ParametricLike): string {
-  return pm.ValueId != null ? String(pm.ValueId) : String(pm.Value ?? '')
+  if (pm.ValueId != null) return String(pm.ValueId)
+  const ids = (pm.ValueIdSeed ?? '').split(',').map(id => id.trim()).filter(Boolean)
+  return ids.length > 0 ? ids.sort().join(',') : String(pm.Value ?? '')
 }
 
 /** The facets a variant has. A facet without a code or a value is absent. */

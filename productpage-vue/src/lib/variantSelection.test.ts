@@ -618,6 +618,44 @@ describe('valueKey: a list value is keyed on ValueId', () => {
   })
 })
 
+// PEX-909: a multi-select has no ValueId, so it was keyed on Value, the texts
+// of its values in the requested culture. Norce gives their ids in ValueIdSeed,
+// and an empty ValueIdSeed for every parametric that is not a multi-select.
+describe('valueKey: a multi-select is keyed on the ids in ValueIdSeed', () => {
+  const material = (Value: string, ValueIdSeed: string) =>
+    ({ Code: 'p_material', Name: 'Material', Value, ValueId: null, ValueIdSeed })
+
+  it('gives the same key in every culture', () => {
+    expect(valueKey(material('Bomull, Siden', '50, 60'))).toBe(valueKey(material('Cotton, Silk', '50, 60')))
+    expect(valueKey(material('Cotton, Silk', '50, 60'))).toBe('50,60')
+  })
+
+  it('tells two sets of values with the same text apart', () => {
+    expect(valueKey(material('Cotton, Silk', '50, 60'))).not.toBe(valueKey(material('Cotton, Silk', '50, 61')))
+  })
+
+  it('gives the same values the same key in either order', () => {
+    expect(valueKey(material('Silk, Cotton', '60, 50'))).toBe(valueKey(material('Cotton, Silk', '50, 60')))
+  })
+
+  it('keys a parametric with an empty ValueIdSeed on its Value', () => {
+    expect(valueKey({ Code: 'p_length', Value: '120 cm', ValueId: null, ValueIdSeed: '' })).toBe('120 cm')
+  })
+
+  it('selects the same variant and chips in either culture', () => {
+    const shirt = (blend: string, cotton: string) => [
+      { PartNo: 'BLEND', UniqueName: 'blend', IsBuyable: true, Price: 100, VariantParametrics: [material(blend, '50, 60')] },
+      { PartNo: 'COTTON', UniqueName: 'cotton', IsBuyable: true, Price: 100, VariantParametrics: [material(cotton, '50')] },
+    ]
+    const sv = startSelection(shirt('Bomull, Siden', 'Bomull'), 'blend')
+    const en = startSelection(shirt('Cotton, Silk', 'Cotton'), 'blend')
+    expect(sv.choices).toEqual(en.choices)
+    expect(sv.variant?.PartNo).toBe('BLEND')
+    expect(facetRows(shirt('Bomull, Siden', 'Bomull'))[0].values)
+      .toEqual([{ key: '50', name: 'Bomull' }, { key: '50,60', name: 'Bomull, Siden' }])
+  })
+})
+
 function permutations<T>(items: T[]): T[][] {
   if (items.length <= 1) return [items]
   return items.flatMap((item, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map(rest => [item, ...rest]))
