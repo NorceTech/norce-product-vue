@@ -247,6 +247,13 @@ const completeError = ref<string | null>(null)
 const shippingDifferent = ref(false)
 const billingErrors = ref<Record<string, string>>({})
 const shippingErrors = ref<Record<string, string>>({})
+
+// Demo default, not a pattern: SE is Norce Open Demo's market, and the address
+// forms start on it so that the demo can be clicked through. A storefront
+// takes the country from the shopper, or starts the form on the application's
+// own default (Countries.Default in GetApplication). The field can be changed.
+const DEMO_COUNTRY = 'SE'
+
 const billing = ref({
   type: 'person',
   givenName: '',
@@ -255,7 +262,7 @@ const billing = ref({
   streetAddress: '',
   postalCode: '',
   city: '',
-  country: 'SE',
+  country: DEMO_COUNTRY,
   phone: '',
 })
 const shipping = ref({
@@ -266,7 +273,7 @@ const shipping = ref({
   streetAddress: '',
   postalCode: '',
   city: '',
-  country: 'SE',
+  country: DEMO_COUNTRY,
   phone: '',
 })
 
@@ -286,7 +293,7 @@ function fillDummyAddress() {
     streetAddress: 'Demo Street 1',
     postalCode: '12345',
     city: 'Stockholm',
-    country: 'SE',
+    country: DEMO_COUNTRY,
     phone: '0701234567',
   }
   billing.value = { ...dummy }
@@ -326,10 +333,11 @@ async function initCheckout() {
       return
     }
 
+    // Which basket and which culture, and nothing more: the BFF builds the
+    // NCO order request, and takes the currency from the basket in Norce.
     const orderResponse = await api.initiateCheckout({
-      cartReference: basket.value.Id,
+      basketId: basket.value.Id,
       culture: culture.value,
-      currency: basket.value.CurrencyCode,
     })
     if (thisStart !== latestStart) return
     const newOrderId: string = orderResponse.data.id

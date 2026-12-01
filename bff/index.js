@@ -61,6 +61,8 @@ const apiConfig = {
     category_seed: process.env.CATEGORY_SEED,
     oauth_id: process.env.OAUTH_ID,
     oauth_secret: process.env.OAUTH_SECRET,
+    // Norce Checkout does not take the Commerce OAuth token above. It has a
+    // token of its own, which Norce provisions per merchant - see sendNcoData.
     nco_token: process.env.NCO_TOKEN,
     nco_base: process.env.NCO_BASE,
     nco_norce_adapter: process.env.NCO_NORCE_ADAPTER || "/checkout/norce-adapter",
@@ -122,7 +124,7 @@ if (useMockData) {
 
     // Report missing checkout configuration up front instead of failing with an
     // opaque 500 halfway through the payment flow.
-    const missingNco = ['NCO_BASE', 'NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID']
+    const missingNco = ['NCO_BASE', 'NCO_TOKEN', 'NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID']
         .filter((name) => !process.env[name]);
 
     if (missingNco.length) {
@@ -289,9 +291,17 @@ function failWith(res, fallback, error) {
     });
 }
 
+// Norce Checkout is authorised differently from Norce Commerce. A Commerce call
+// carries an OAuth token that the BFF fetches with its client id and secret
+// (getAuthToken). A Checkout call carries a static Bearer token that Norce
+// provisions for one merchant, together with the x-merchant and x-channel
+// headers. The Commerce token is not a stand-in for it: Checkout answers it
+// with 401 "Token not authorized for this merchant", on playground too. So
+// there is no fallback to it here, and a missing NCO_TOKEN is named instead.
 async function sendNcoData(method, url, data) {
     const missing = [
         ['NCO_BASE', apiConfig.nco_base],
+        ['NCO_TOKEN', apiConfig.nco_token],
         ['NCO_MERCHANT', apiConfig.nco_merchant],
         ['NCO_CHANNEL', apiConfig.nco_channel]
     ].filter((entry) => !entry[1]).map((entry) => entry[0]);
@@ -302,19 +312,15 @@ async function sendNcoData(method, url, data) {
     }
 
     try {
-        const token = apiConfig.nco_token || await getAuthToken();
-        const authHeader = token && String(token).toLowerCase().startsWith('bearer ')
-            ? String(token)
-            : `Bearer ${token}`;
-        if (apiConfig.nco_token) {
-            console.log('[NORCE REQUEST] Using NCO_TOKEN for checkout call.');
-        }
+        // NCO_TOKEN may be written with or without the "Bearer " in front.
+        const token = String(apiConfig.nco_token);
+        const authHeader = token.toLowerCase().startsWith('bearer ') ? token : `Bearer ${token}`;
 
         const headerLog = {
             'x-merchant': apiConfig.nco_merchant,
             'x-channel': apiConfig.nco_channel,
             'content-type': 'application/json',
-            'authorization': token ? `${String(authHeader).slice(0, 10)}...` : 'Missing'
+            'authorization': `${authHeader.slice(0, 10)}...`
         };
         console.log(`[NORCE REQUEST] ${method.toUpperCase()} URL: ${url}`);
         console.log('[NORCE REQUEST] Headers:', headerLog);
@@ -926,7 +932,7 @@ app.delete('/api/basket/:basketId/items/:lineNo', async (req, res) => {
 // fixtures, so the endpoint answered 200 with another tenant's order - the same
 // silent substitution that mock mode no longer makes. Say what is missing.
 function ncoNotConfigured(res) {
-    const missing = ['NCO_BASE', 'NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID']
+    const missing = ['NCO_BASE', 'NCO_TOKEN', 'NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID']
         .filter((name) => !process.env[name]);
     if (!missing.length) return false;
 
@@ -939,7 +945,26 @@ function ncoNotConfigured(res) {
 }
 
 // NCO - initiate a checkout order from a Norce basket
+//
+// The browser says which basket and in which culture, and the BFF builds the
+// order request from that. The body used to go on to Norce as it came, and the
+// Norce adapter reads more from it than a basket: priceListSeed, currency and
+// country too. Forwarded, a priceListSeed would let the browser pick the price
+// list its order is priced by - the same hole as a price in a basket call, see
+// toBasketItem.
+//
+// The basket id is still the browser's word, as it is on every basket route.
+// When the BFF keeps the basket id itself (PEX-904), this route reads it from
+// there and takes nothing but the culture from the browser.
 app.post('/api/checkout/initiate', async (req, res) => {
+    // Checked in both modes, so that the fixtures do not accept a request the
+    // real route refuses. The adapter reads cartReference as a whole number.
+    const basketId = Number(req.body?.basketId);
+    if (!Number.isInteger(basketId) || basketId <= 0) {
+        res.status(400).json({ error: 'basketId is required' });
+        return;
+    }
+
     if (useMockData) {
         const data = readJson('checkout-initiate.json', res);
         if (data) {
@@ -949,11 +974,25 @@ app.post('/api/checkout/initiate', async (req, res) => {
     }
     if (ncoNotConfigured(res)) return;
 
-    const body = req.body || {};
-    const url = `${apiConfig.nco_base}${apiConfig.nco_norce_adapter}/api/v1/orders`;
+    const culture = req.body?.culture;
 
     try {
-        const orderData = await sendNcoData('post', url, body);
+        // The order's currency is the basket's own, as Norce has it. Sent
+        // without one, the adapter would price the order in the application's
+        // default currency instead.
+        const basketParams = new URLSearchParams({ format: 'json', id: String(basketId) }).toString();
+        const basket = await fetchDataNoCache(`${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${basketParams}`);
+        if (!basket?.Id) {
+            res.status(404).json({ error: 'Basket not found' });
+            return;
+        }
+
+        const url = `${apiConfig.nco_base}${apiConfig.nco_norce_adapter}/api/v1/orders`;
+        const orderData = await sendNcoData('post', url, {
+            cartReference: basket.Id,
+            currency: basket.CurrencyCode,
+            ...(culture && { culture })
+        });
         res.json(orderData);
     } catch (error) {
         failWith(res, 'Failed to initiate checkout', error);

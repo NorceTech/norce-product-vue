@@ -128,9 +128,23 @@ These go to NCO rather than to Commerce Services, through three configured bases
 | `PUT /api/checkout/orders/:orderId/customer/billing` | `PUT {order-api}/api/v0/checkout/orders/:orderId/customer/billing` | `checkout-billing.json` |
 | `PUT /api/checkout/orders/:orderId/customer/shipping` | `PUT {order-api}/.../customer/shipping` | `checkout-shipping.json` |
 
-`NCO_MERCHANT`, `NCO_CHANNEL` and `NCO_PAYMENT_METHOD_ID` are tenant-specific and have no defaults
-in code. `ncoNotConfigured()` answers 503 naming whichever are missing, rather than letting a live
-call fall through to another tenant's fixtures.
+`NCO_TOKEN`, `NCO_MERCHANT`, `NCO_CHANNEL` and `NCO_PAYMENT_METHOD_ID` are tenant-specific and have no
+defaults in code. `ncoNotConfigured()` answers 503 naming whichever are missing, rather than letting a
+live call fall through to another tenant's fixtures.
+
+**NCO has a token of its own.** Commerce calls carry the OAuth token from `getAuthToken`. NCO calls
+carry `NCO_TOKEN`, a static Bearer token that Norce provisions for one merchant, with `x-merchant` and
+`x-channel`. Never fall back from one to the other: NCO answers the Commerce token with 401 "Token not
+authorized for this merchant", on playground too (read calls to the order API and both adapters,
+2026-12-01).
+
+**`/api/checkout/initiate` takes `{ basketId, culture }` and builds the NCO request itself**, with
+`cartReference` and `currency` from the basket as `GetBasket` answers it. Do not pass the browser's body
+on: the Norce adapter reads `priceListSeed` and `country` from it too (`OrdersController.CreateOrder` in
+checkout-norce-adapter), so the browser would choose the price list its order is priced by. The basket
+id still comes from the browser, as on the basket routes; when the BFF keeps it itself (PEX-904), this
+route reads it from there. The address forms start on `DEMO_COUNTRY` (`SE`, Open Demo's market) in
+`CheckoutView.vue`, marked as a demo default.
 
 `GET /api/theme?culture=xx` (`GetProductByPartNo`, `theme.json`) is left out of the table on purpose: it is demo plumbing in `bff/theme.js`, not part of what the lessons teach.
 
@@ -138,7 +152,7 @@ call fall through to another tenant's fixtures.
 
 - **Pedagogical code** — this is a training demo. Prefer clear, inline code over deep abstraction. Do not paper over an unclear API contract with a long fallback chain: find the right field and write down why.
 - **Never send prices from the client** — basket calls carry `PartNo` and `Quantity` only. The BFF whitelists them in `toBasketItem()`. A browser-supplied price is a price manipulation hole and the wrong pattern for students to copy.
-- **Price fields differ per service** — Product Service returns `Price` (ex VAT) and `PriceIncVat`. Shopping Service basket rows return `Price: 0`; the charged price is `PriceDisplay` / `PriceDisplayIncVat`, and `PriceOriginal` is the pre-promotion price.
+- **Price fields differ per service** — Product Service returns `Price` (ex VAT) and `PriceIncVat`. On a Shopping Service basket row the charged price is `PriceDisplay` / `PriceDisplayIncVat`, and `PriceOriginal` is the pre-promotion price. `Price` is not a price to show: it is a nullable snapshot taken when the basket is bought, and an open basket in Open Demo answers `0`.
 - **Basket rows are not all products** — `Type: 1` is a product row; other types are fee rows (freight) that Norce maintains. Use `productItems` / `feeItems` from `useBasket`, never raw `basket.Items`, for editable UI.
 - **Types are enforced** — `npm run typecheck` (`vue-tsc --noEmit`) must pass; `npm run build` runs it first.
 - **`npm test` in `productpage-vue/`** runs the Vitest unit tests (`src/**/*.test.ts`). Only pure modules have them; there is no component test setup.
@@ -146,7 +160,7 @@ call fall through to another tenant's fixtures.
 - **CSS** — plain CSS in separate `.css` files imported by components, plus a global `style.css`.
 - **TypeScript types** — interfaces live in `src/types/`. Basket types are in `Basket.ts`.
 - **Norce filter format** — `key1|val1,val2;key2|val3`. `parf` is the exception: its values join with `*` (AND between parametrics, OR within one), and its tokens are `L<pid>_<valueId>`, `M<pid>_<valueId>` or `V<pid>_<from>-<to>`.
-- **`/api/application`** — one `GetApplication` call gives the culture list, the primary culture (`PrimaryCulture`, Norce's `Cultures.Default`), the storefront name (`Name`) and the owning client (`Client.Id`). The header title comes from there, and so does the media CDN path — media is served per client at `media.<env>.cdn-norce.tech/<clientId>/`, so pointing `APPLICATION_ID` at another tenant moves the images too.
+- **`/api/application`** — one `GetApplication` call gives the culture list, the primary culture (`PrimaryCulture`, Norce's `Cultures.Default`), the storefront name (`Name`) and the owning client (`Client.Id`). The header title comes from there. Image addresses do not: the media host is configuration (see **Media CDN**), and `ClientId` is only read by `run.ps1 -a` without `-s`, to work out the shared media host.
 - **The culture lives in the address** — `/sv-SE/product/…`, the code exactly as `GetApplication` returns it. Unique names are per culture, so a product address only means something with its culture; kept in localStorage, a shared link, a bookmark or Back after a language switch found nothing. The router is the only writer of `useCulture`'s ref (`router.afterEach`), so the language selector navigates instead of setting it, and links to a named route keep the culture without passing it, because Vue Router fills a missing required param from the current address. An address without a culture (`/`, an old `/product/:uniqueName` or `/checkout`) goes to the application's primary culture, the same one Norce answers in when a call names none — that is the point being shown, so there is no browser-side memory of the last choice. A culture the application does not offer is moved to the primary culture in `App.vue`.
 - **`/api/theme` is demo-only, not a pattern** — it lets one demo codebase look different per tenant without a CMS; a real storefront keeps brand styling in frontend code or a CMS, not in a hidden PIM product. Keep it beside the lesson code: the BFF part lives in `bff/theme.js` with one line in `index.js`, the frontend part in `useTheme.ts` and `BrandMark.vue`, and nothing else may depend on it. Every file carries a comment saying so. The theme product is brand colour, logo font and logo from a hidden product (`npv-theme-<applicationId>`, status 4, locked, no price, in a category of its own outside `CATEGORY_SEED` with the `theme_*` parametrics linked), fetched with `GetProductByPartNo` and `statusSeed=4,5`. `GetApplication` does not return the application's Description, which is why it is not used. Parametrics are keyed on `Code` and read from `Value2`; everything is validated and whitelisted, and no theme means the default style. The theme is read without culture unless the product sets `theme_per_culture`.
 - **`run.ps1 -ApplicationId <id> -CategorySeed <id>`** — switches tenant and root category without editing files. Neither dotenv nor Vite's loadEnv overrides variables already in the environment, which is what makes it work.

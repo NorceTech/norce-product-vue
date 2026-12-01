@@ -175,9 +175,6 @@ and being served the Open Demo fixtures is never what was meant, so these
 switches set `MOCK_DATA=false`. If the credentials are not in place, the BFF says
 what is missing and stops rather than falling back to the fixtures.
 
-The images follow the tenant on their own: the frontend derives the media CDN
-host from the client id in `GetApplication`, so there is nothing else to change.
-
 **Checkout writes.** The basket and NCO endpoints create rows in whatever tenant
 the BFF is pointed at, so the switch that changes tenant also decides where an
 order attempt lands. Live mode says so at startup.
@@ -309,13 +306,14 @@ in code. The file is not in Git, so nothing updates it for you: replace the
 value with your client's host. The browser console says so when it finds that
 value.
 
-Checkout (NCO) variables. The four marked **required** have no default: a
+Checkout (NCO) variables. The five marked **required** have no default: a
 tenant-specific fallback would silently point you at the wrong merchant or
 payment method, so the BFF warns at startup instead when they are missing.
 
 | Variable | Description | Default |
 |---|---|---|
-| `NCO_BASE` | NCO API base URL | — **required** |
+| `NCO_BASE` | NCO API base URL, the same host as `API_BASE` | — **required** |
+| `NCO_TOKEN` | Static NCO Bearer token, provisioned by Norce for one merchant | — **required** |
 | `NCO_MERCHANT` | NCO merchant identifier | — **required** |
 | `NCO_CHANNEL` | NCO payment channel | — **required** |
 | `NCO_PAYMENT_METHOD_ID` | Payment method set on the basket | — **required** |
@@ -323,7 +321,15 @@ payment method, so the BFF warns at startup instead when they are missing.
 | `NCO_NORCE_ADAPTER` | NCO Norce adapter path | `/checkout/norce-adapter` |
 | `NCO_NONPSP_ADAPTER` | NCO non-PSP adapter path | `/checkout/nonpsp-adapter` |
 | `NCO_ORDER_API` | NCO Order API path | `/checkout/order` |
-| `NCO_TOKEN` | Pre-issued NCO bearer token (skips OAuth for NCO calls) | — |
+
+**Norce Checkout has a token of its own.** The Commerce calls carry an OAuth
+token that the BFF fetches with `OAUTH_ID` and `OAUTH_SECRET`. Norce Checkout
+does not take that token: it uses a static Bearer token that Norce provisions
+for one merchant, sent with the `x-merchant` and `x-channel` headers. Ask your
+Norce contact for yours and put it in `NCO_TOKEN`. Without it the checkout
+routes answer 503 and name it. The BFF used to send the Commerce token when
+`NCO_TOKEN` was not set, which Norce Checkout answers with 401 on playground
+too.
 
 
 ## Mock Mode
@@ -424,6 +430,13 @@ read from the request body — the price list decides the price, server side.
 | `POST /api/checkout/nonpsp/.../complete` | Complete payment | `checkout-complete.json` |
 | `PUT /api/checkout/orders/:id/customer/billing` | Update billing | `checkout-billing.json` |
 | `PUT /api/checkout/orders/:id/customer/shipping` | Update shipping | `checkout-shipping.json` |
+
+`/api/checkout/initiate` takes `{ basketId, culture }` and nothing else. The BFF
+reads the basket from Norce and builds the NCO order request itself:
+`cartReference` and `currency` come from the basket. The Norce adapter reads
+`priceListSeed` and `country` from that request too, so passing the browser's
+body on would let the browser choose the price list its order is priced by.
+The basket id is still the one the browser keeps, as on the basket routes.
 
 
 ## What the sample simplifies
