@@ -1,7 +1,8 @@
 // `npm run dev` in the repository root: starts the BFF (port 3000) and the
 // frontend (port 5173) in one terminal. It is the same as `npm run dev` in bff/
 // and in productpage-vue/ in two terminals, with one addition: with no bff/.env
-// yet, it sets MOCK_DATA=true for this run and says so, as run.ps1 does. That
+// yet, it sets MOCK_DATA=true for this run and says so, as run.ps1 does, and
+// points the frontend at the media host the fixtures' images are on. That
 // keeps a fresh clone working without a copy step, while the BFF itself still
 // never falls back to the fixtures on its own.
 require('./check-node');
@@ -31,6 +32,11 @@ for (const dir of ['bff', 'productpage-vue']) {
 // A MOCK_DATA already in the environment wins, as it does over bff/.env.
 if (!fs.existsSync(path.join(root, 'bff', '.env')) && process.env.MOCK_DATA === undefined) {
     process.env.MOCK_DATA = 'true';
+    // The fixtures are a capture of Norce Open Demo on playground, so their
+    // images are on that client's media host. The frontend has no default for
+    // it (see cdnImg in useHelpers.ts), and Vite lets a variable in the
+    // environment win over productpage-vue/.env.
+    process.env.VITE_MEDIA_CDN_HOST = 'https://norce-open-demo.playground.cdn-norce.tech';
     console.log('');
     console.log('No bff/.env yet, so MOCK_DATA=true for this run: the BFF serves the saved');
     console.log('Norce Open Demo responses in mockdata/ and needs no credentials.');

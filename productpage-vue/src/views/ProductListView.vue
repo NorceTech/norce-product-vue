@@ -286,12 +286,17 @@ function filterValueLabel(filter: Filter, item: FilterItem) {
 
 /* --- Price --------------------------------------------------------------- */
 
-// The bounds Norce reports for the current result set.
+// The bounds Norce reports for the current result set, widened to whole
+// numbers: the lower one rounded down, the upper one rounded up. The slider
+// works in whole numbers and Norce's price filter includes both of its ends
+// (from <= price <= to), so the slider's ends have to lie outside the real
+// ones. Rounded to the nearest instead, a product at 1 249.40 would fall
+// outside a slider that ends at 1 249.
 const absolutePriceRange = computed(() => {
   const item = priceFilterData.value?.Items?.[0];
   return {
-    min: Math.max(1, item?.FromIncVat ?? 1),
-    max: item?.ToIncVat ?? 10000,
+    min: Math.max(1, Math.floor(item?.FromIncVat ?? 1)),
+    max: Math.ceil(item?.ToIncVat ?? 10000),
   };
 });
 
@@ -309,9 +314,10 @@ function onPriceChange({ from, to }: { from: number; to: number }) {
     delete selectedFilters.value['prcf'];
   } else {
     priceSelection.value = { from, to };
-    // Norce's price filter behaves like an exclusive upper bound in practice,
-    // so nudge the max by one to make the range inclusive.
-    selectedFilters.value['prcf'] = [`true_${from}-${to + 1}`];
+    // prcf is <incVat>_<from>-<to>. `true` compares the price including VAT,
+    // the one the slider shows, and both ends are included, so the selection
+    // is sent as it is.
+    selectedFilters.value['prcf'] = [`true_${from}-${to}`];
   }
   debouncedFetch();
 }

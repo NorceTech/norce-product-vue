@@ -27,15 +27,15 @@
 
 .EXAMPLE
     .\run.ps1 -a 1042 -c 5
-    Norce Open Demo on playground.
+    Norce Open Demo, on the hosts the .env files name.
 
 .EXAMPLE
-    .\run.ps1 -a 1234 -c 7 -e stage
-    Same slug, stage instead.
+    .\run.ps1 -a 1234 -c 7 -s acme
+    Application 1234 by the slug acme, on playground.
 
 .EXAMPLE
     .\run.ps1 -a 1234 -c 7 -s acme -e prod
-    A single-tenant customer.
+    The same in production.
 
 .EXAMPLE
     .\run.ps1 1234 7 acme prod
@@ -52,9 +52,9 @@ param(
     # with -a, -s or -e: those name a tenant, and mock mode reads none.
     [switch]$Mock,
 
-    # Norce application id. The application id decides which tenant you reach,
-    # not the host name - the same API host answers with the right tenant's
-    # data, and the image CDN follows via the client id from GetApplication.
+    # Norce application id, sent with every call: it selects the application.
+    # It moves no host. The API host and the image host are named by the slug,
+    # so an application that belongs to another client needs -s as well.
     [Alias('a')]
     [int]$ApplicationId,
 
@@ -62,15 +62,17 @@ param(
     [Alias('c')]
     [int]$CategorySeed,
 
-    # Tenant slug in the API host name. Defaults to the multi-tenant
-    # `norcecommerce` slug, which reaches most tenants because the application
-    # id selects the tenant. Single-tenant customers have their own deployment
-    # and have to be named here.
+    # Your slug: the first part of the API host name and of the media CDN host
+    # name. It has no default. Always use your own: Norce traces calls by it,
+    # and a slug that is not yours can be turned off. The media host answers
+    # for one client only, so there the slug has to be that client's.
     [Alias('s')]
     [string]$Slug,
 
-    # Which environment to reach. Production has no environment segment in the
-    # host name, which is why this is a set rather than free text.
+    # Which environment to reach, playground when -s is given without it.
+    # Production has no environment segment in the host name, which is why
+    # this is a set rather than free text. Needs -s: the environment is one
+    # part of a host name, and the slug is the other.
     [Alias('e')]
     [ValidateSet('playground', 'stage', 'prod')]
     [string]$Environment,
@@ -213,6 +215,19 @@ if ($Mock -and $namesATarget) {
     Write-Error "-Mock cannot be combined with -a, -s or -e: mock mode serves the /mockdata fixtures and reads no tenant."
 }
 
+# The hosts are <slug>.api-se.<environment>.norce.tech and
+# <slug>.<environment>.cdn-norce.tech, and there is no slug to fall back on:
+# a built-in one would send every tenant's calls through a slug that is not
+# theirs.
+if ($Environment -and -not $Slug) {
+    Write-Error "-e needs -s: the environment is one part of the host name and your slug is the other. Example: .\run.ps1 -s <your-slug> -e $Environment"
+}
+
+# The /mockdata fixtures are a capture of Norce Open Demo on playground, so
+# their images are on that client's media host. The frontend has no default for
+# it, so the script sets it whenever it is the one choosing the fixtures.
+$fixtureMediaHost = 'https://norce-open-demo.playground.cdn-norce.tech'
+
 if (-not (Test-Path $envFile)) {
     # The BFF only ever enters mock mode when MOCK_DATA=true, so a fresh clone
     # with no .env would otherwise exit at the configuration check. Asking for
@@ -220,7 +235,10 @@ if (-not (Test-Path $envFile)) {
     # saying so out loud keeps mock mode something that was chosen rather than
     # something that happened. Naming a tenant means the opposite was meant, so
     # that case is left to fail with the BFF's own message.
-    if (-not $namesATarget) { Set-LauncherEnv 'MOCK_DATA' 'true' }
+    if (-not $namesATarget) {
+        Set-LauncherEnv 'MOCK_DATA' 'true'
+        Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $fixtureMediaHost
+    }
 
     Write-Host ""
     Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Yellow
@@ -255,17 +273,16 @@ if (-not (Test-Path $envFile)) {
 if ($ApplicationId) { Set-LauncherEnv 'APPLICATION_ID' "$ApplicationId" }
 if ($CategorySeed)  { Set-LauncherEnv 'CATEGORY_SEED'  "$CategorySeed" }
 
-# -Slug and -Environment compose the API host. Production has no environment
+# -Slug and -Environment compose the hosts. Production has no environment
 # segment: <slug>.api-se.norce.tech rather than <slug>.api-se.<env>.norce.tech.
 $apiHost = $null
-if ($Slug -or $Environment) {
-    $hostSlug = if ($Slug) { $Slug } else { 'norcecommerce' }
-    $hostEnv  = if ($Environment) { $Environment } else { 'playground' }
+if ($Slug) {
+    $hostEnv = if ($Environment) { $Environment } else { 'playground' }
 
     $apiHost = if ($hostEnv -eq 'prod') {
-        "https://$hostSlug.api-se.norce.tech"
+        "https://$Slug.api-se.norce.tech"
     } else {
-        "https://$hostSlug.api-se.$hostEnv.norce.tech"
+        "https://$Slug.api-se.$hostEnv.norce.tech"
     }
 
     Set-LauncherEnv 'API_BASE' $apiHost
@@ -276,13 +293,14 @@ if ($Slug -or $Environment) {
     # storefront branch has no checkout code and ignores this variable.
     Set-LauncherEnv 'NCO_BASE' $apiHost
 
-    # Images come from a third host, which Vite reads on its own. Leaving it
-    # behind gives working API calls and 404 on every product image - the kind
-    # of half-switched state that looks like a data problem.
+    # Images come from a third host, named by the same slug, which Vite reads
+    # on its own. Leaving it behind gives working API calls and 404 on every
+    # product image - the kind of half-switched state that looks like a data
+    # problem.
     $mediaHost = if ($hostEnv -eq 'prod') {
-        "https://media.cdn-norce.tech"
+        "https://$Slug.cdn-norce.tech"
     } else {
-        "https://media.$hostEnv.cdn-norce.tech"
+        "https://$Slug.$hostEnv.cdn-norce.tech"
     }
     Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $mediaHost
 
@@ -299,12 +317,12 @@ if ($Slug -or $Environment) {
 if ($namesATarget) { Set-LauncherEnv 'MOCK_DATA' 'false' }
 
 # -Mock wins over bff\.env the same way, and for the same reason it has to be
-# done here. The fixtures are a capture of Norce Open Demo on playground, so the
-# image host is pinned to playground too - a stage or prod host left in the .env
-# files would give the fixtures a 404 on every image.
+# done here. The image host is pinned to the fixtures' own - another client's
+# host left in productpage-vue\.env would give the fixtures a 404 on every
+# image.
 if ($Mock) {
     Set-LauncherEnv 'MOCK_DATA' 'true'
-    Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' 'https://media.playground.cdn-norce.tech'
+    Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $fixtureMediaHost
     Write-Host ""
     Write-Host "-Mock: the BFF serves the /mockdata fixtures (Norce Open Demo), whatever bff\.env says." -ForegroundColor Cyan
     Write-Host ""
@@ -343,6 +361,16 @@ if ($ApplicationId -or $CategorySeed -or $apiHost) {
     # only for the values that are actually set. The storefront branch has no
     # checkout code and never reads them.
     $envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*"?(\d+)') { $Matches[1] }
+
+    # The image host stays behind in the same way when -a comes without -s: it
+    # is named by the client's slug, which an application id does not give.
+    if ($ApplicationId -and "$ApplicationId" -ne $envApplicationId -and -not $Slug) {
+        Write-Host "Images still come from VITE_MEDIA_CDN_HOST in productpage-vue\.env:" -ForegroundColor Yellow
+        Write-Host "   the media host is named by the client's slug, and -a does not move it." -ForegroundColor Yellow
+        Write-Host "   If application $ApplicationId belongs to another client, add -s <slug>." -ForegroundColor Yellow
+        Write-Host ""
+    }
+
     if ($ApplicationId -and "$ApplicationId" -ne $envApplicationId) {
         $staleNco = @('NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID', 'NCO_DELIVERY_METHOD_ID') |
             Where-Object { $envContent -match "(?m)^\s*$_\s*=\s*`"?[^`"\s#]" }

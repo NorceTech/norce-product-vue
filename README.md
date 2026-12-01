@@ -70,7 +70,8 @@ The repository holds two npm packages, `bff/` and `productpage-vue/`, and the
 `package.json` in the root only drives them: `npm install` there installs both,
 and `npm run dev` starts both in one terminal — the BFF on port 3000, the
 frontend on 5173. With no `bff/.env` yet, it sets `MOCK_DATA=true` for that run
-and says so. Once `bff/.env` exists, that file decides; see
+and says so, and points the images at the media host the fixtures come from.
+Once `bff/.env` exists, the `.env` files decide; see
 [Configuration](#configuration).
 
 ### One terminal per package
@@ -101,6 +102,10 @@ cd productpage-vue
 npm run dev
 ```
 
+Started like this, the frontend reads the media host from
+`productpage-vue/.env`. Create that file first too; without it the pages work
+but no image has an address.
+
 TypeScript is checked with `vue-tsc`, not just transpiled away. `npm run build`
 runs the check first; to check without building:
 
@@ -123,18 +128,26 @@ Four switches point it somewhere else without editing a file, each with a short 
 |---|---|---|
 | `-ApplicationId` | `-a` | Which application (storefront) to show |
 | `-CategorySeed` | `-c` | Root category the product list is scoped to |
-| `-Slug` | `-s` | Tenant slug in the API host name |
-| `-Environment` | `-e` | `playground`, `stage` or `prod` |
+| `-Slug` | `-s` | Your slug, in the API host name and the media CDN host name |
+| `-Environment` | `-e` | `playground`, `stage` or `prod`; needs `-s` |
 
 ```powershell
-.\run.ps1 -a 1042 -c 5                 # Norce Open Demo on playground
-.\run.ps1 -a 1234 -c 7 -e stage        # same slug, stage instead
-.\run.ps1 -a 1234 -c 7 -s acme -e prod # a single-tenant customer
+.\run.ps1 -a 1042 -c 5                 # Norce Open Demo, on the hosts the .env files name
+.\run.ps1 -a 1234 -c 7 -s acme         # application 1234 by the slug acme, on playground
+.\run.ps1 -a 1234 -c 7 -s acme -e prod # the same in production
 ```
 
-`-s` defaults to the multi-tenant `norcecommerce` slug and `-e` to `playground`.
-The application id is what selects the tenant, so the neutral slug reaches most
-of them — single-tenant customers have their own deployment and need `-s`.
+`-s` has no default, and `-e` is `playground` when `-s` comes without it. The
+slug is yours: Norce's documentation calls it "your unique merchant
+identifier". Another slug may answer on the API too, because the application id
+selects the application, but calls made by a slug that is not yours cannot be
+traced to you, and that slug can be turned off. So `-e` without `-s` is an
+error instead of a guess.
+
+`-s` composes two hosts, `<slug>.api-se.<environment>.norce.tech` for the API
+and `<slug>.<environment>.cdn-norce.tech` for images. `-a` moves neither: if
+the application belongs to another client than the one in your `.env` files,
+name its slug too, or the images stay with the old client.
 
 **Naming a tenant or a host also selects live mode.** Asking for application 1234
 and being served the Open Demo fixtures is never what was meant, so these
@@ -142,8 +155,8 @@ switches set `MOCK_DATA=false`. If the credentials are not in place, the BFF say
 what is missing and stops rather than falling back to the fixtures.
 
 **`-Mock` is the opposite:** it serves the `/mockdata` fixtures whatever
-`bff/.env` says, and pins the image host to playground, where the fixtures come
-from. It cannot be combined with `-a`, `-s` or `-e`.
+`bff/.env` says, and pins the image host to Norce Open Demo's on playground,
+where the fixtures come from. It cannot be combined with `-a`, `-s` or `-e`.
 
 ```powershell
 .\run.ps1 -Mock
@@ -185,7 +198,7 @@ Both `.env` files are gitignored.
 | Variable | Description | Default |
 |---|---|---|
 | `MOCK_DATA` | Serve the fixtures instead of calling Norce | see below |
-| `API_BASE` | Norce API base URL — `<slug>.api-<region>.playground.norce.tech` | — **required** |
+| `API_BASE` | Norce API base URL — `<slug>.api-<region>.playground.norce.tech`, with your own slug | — **required** |
 | `OAUTH_ID` | OAuth2 client ID | — **required** |
 | `OAUTH_SECRET` | OAuth2 client secret | — **required** |
 | `OAUTH_SCOPE` | OAuth scope | `playground` |
@@ -237,19 +250,28 @@ default produces an empty shop rather than an error.
 
 | Variable | Description | Default |
 |---|---|---|
-| `VITE_MEDIA_CDN_HOST` | Media CDN host for image and file keys | playground |
+| `VITE_MEDIA_CDN_HOST` | Media CDN host of the client, for image and file keys | — **required** |
 
 Norce returns images and files as keys (GUIDs) — only external links (e.g.
-YouTube) come back with a `Path`. The host those keys hang off is
-client-specific:
+YouTube) come back with a `Path`. An address is the client's media host
+followed by the key, and the host is named by the client's slug:
 
 ```
-playground:  https://<partner-slug>.playground.cdn-norce.tech/
-stage:       https://<client-slug>.stage.cdn-norce.tech/
-production:  https://<client-slug>.cdn-norce.tech/
+playground:  https://<client-slug>.playground.cdn-norce.tech/<fileKey>
+stage:       https://<client-slug>.stage.cdn-norce.tech/<fileKey>
+production:  https://<client-slug>.cdn-norce.tech/<fileKey>
 ```
 
-Point this at the wrong client and every product image 404s while everything
+Norce Admin can show another address for the same media,
+`media.<environment>.cdn-norce.tech/<clientId>/`, which is what a client is set
+up with by default. Use the slug host whatever Admin shows: it is the form
+Norce documents.
+
+The example file carries Norce Open Demo's host,
+`https://norce-open-demo.playground.cdn-norce.tech`. There is no default in
+code, because the host names one client and cannot be worked out from
+`APPLICATION_ID`: unset, no image has an address, and the browser console says
+so. Point it at the wrong client and every product image 404s while everything
 else looks fine.
 
 
