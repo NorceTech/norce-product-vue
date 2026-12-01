@@ -132,8 +132,9 @@ Four switches point it somewhere else without editing a file, each with a short 
 | `-Environment` | `-e` | `playground`, `stage` or `prod`; needs `-s` |
 
 ```powershell
-.\run.ps1 -a 1042 -c 5                 # Norce Open Demo, on the hosts the .env files name
-.\run.ps1 -a 1234 -c 7 -s acme         # application 1234 by the slug acme, on playground
+.\run.ps1 -a 1042 -c 5                 # Norce Open Demo, on the API host bff/.env names
+.\run.ps1 -a 1234 -c 7                 # another application on that host, without its slug
+.\run.ps1 -a 1234 -c 7 -s acme         # application 1234 by its own slug, acme, on playground
 .\run.ps1 -a 1234 -c 7 -s acme -e prod # the same in production
 ```
 
@@ -145,9 +146,24 @@ traced to you, and that slug can be turned off. So `-e` without `-s` is an
 error instead of a guess.
 
 `-s` composes two hosts, `<slug>.api-se.<environment>.norce.tech` for the API
-and `<slug>.<environment>.cdn-norce.tech` for images. `-a` moves neither: if
-the application belongs to another client than the one in your `.env` files,
-name its slug too, or the images stay with the old client.
+and `<slug>.<environment>.cdn-norce.tech` for images. That is how a storefront
+is pointed at a client.
+
+**`-a` and `-c` alone still start a working site**, for any application your
+credentials reach. It is a shortcut for looking at one client after another
+without looking up each slug, and it leaves the hosts as they are not meant to
+be in a storefront:
+
+- The API calls keep the host in `bff/.env`, and so the slug of whoever that
+  file was written for. On the shared environments that host answers for
+  another client's application too.
+- For images the script asks the BFF which client owns the application and
+  uses the shared media host with that client's id,
+  `https://media.<environment>.cdn-norce.tech/<clientId>`, for that run. It
+  overrides `productpage-vue/.env`.
+
+The script says so when it does this. If it cannot work the image host out, it
+says that instead and the images stay with `productpage-vue/.env`.
 
 **Naming a tenant or a host also selects live mode.** Asking for application 1234
 and being served the Open Demo fixtures is never what was meant, so these

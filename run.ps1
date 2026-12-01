@@ -27,11 +27,16 @@
 
 .EXAMPLE
     .\run.ps1 -a 1042 -c 5
-    Norce Open Demo, on the hosts the .env files name.
+    Norce Open Demo, on the API host bff\.env names.
+
+.EXAMPLE
+    .\run.ps1 -a 1234 -c 7
+    Another application on that same host, without naming its slug. Good for
+    looking around; see -Slug for what it leaves out.
 
 .EXAMPLE
     .\run.ps1 -a 1234 -c 7 -s acme
-    Application 1234 by the slug acme, on playground.
+    Application 1234 by its own slug, acme, on playground.
 
 .EXAMPLE
     .\run.ps1 -a 1234 -c 7 -s acme -e prod
@@ -53,8 +58,8 @@ param(
     [switch]$Mock,
 
     # Norce application id, sent with every call: it selects the application.
-    # It moves no host. The API host and the image host are named by the slug,
-    # so an application that belongs to another client needs -s as well.
+    # With -c it is enough to start a working site for any application your
+    # credentials reach. The hosts are then not the client's own: see -Slug.
     [Alias('a')]
     [int]$ApplicationId,
 
@@ -66,6 +71,11 @@ param(
     # name. It has no default. Always use your own: Norce traces calls by it,
     # and a slug that is not yours can be turned off. The media host answers
     # for one client only, so there the slug has to be that client's.
+    #
+    # -a without -s is a shortcut for looking at one client after another
+    # without looking up each slug. The API calls keep the host in bff\.env,
+    # and the image host is worked out from the application - see
+    # Get-SharedMediaHost. It is not how a storefront is configured.
     [Alias('s')]
     [string]$Slug,
 
@@ -171,6 +181,45 @@ function Ensure-NpmDeps {
     } finally {
         Pop-Location
     }
+}
+
+# The image host for -a without -s. A shortcut for whoever starts this repo
+# against one client after another, and not something a storefront does: a
+# storefront knows its own slug and configures its slug host, as
+# productpage-vue\.env.example says.
+#
+# An application id does not give a slug, but it does give the client's id,
+# and Norce also serves a client's media on a shared host under that id:
+# https://media.<environment>.cdn-norce.tech/<clientId>/<fileKey>. So the BFF
+# is asked which client owns the application, through its own
+# /api/application, and the environment is read from the API host the BFF
+# calls. Returns nothing when either cannot be found.
+function Get-SharedMediaHost {
+    # API_BASE as the BFF reads it: the environment wins over bff\.env.
+    $apiBase = $env:API_BASE
+    if (-not $apiBase -and $envContent -match '(?m)^\s*API_BASE\s*=\s*"?([^"\s#]+)') { $apiBase = $Matches[1] }
+
+    # <slug>.api-<region>.<environment>.norce.tech, no environment in production.
+    if ($apiBase -notmatch '^https://[^./]+\.api-[a-z]+(\.[a-z0-9-]+)?\.norce\.tech') { return $null }
+    $environmentPart = $Matches[1]
+
+    # The BFF needs a moment to start, and a token and GetApplication take
+    # another. An answer with an error status means it is up and the call
+    # failed, so waiting longer changes nothing.
+    $clientId = $null
+    $giveUpAt = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $giveUpAt -and -not $bffProc.HasExited) {
+        try {
+            $clientId = (Invoke-RestMethod -Uri 'http://localhost:3000/api/application' -TimeoutSec 10).ClientId
+            break
+        } catch {
+            if ($_.Exception.Response) { break }
+            Start-Sleep -Seconds 1
+        }
+    }
+
+    if (-not $clientId) { return $null }
+    return "https://media$environmentPart.cdn-norce.tech/$clientId"
 }
 
 function Start-NpmApp {
@@ -361,16 +410,6 @@ if ($ApplicationId -or $CategorySeed -or $apiHost) {
     # only for the values that are actually set. The storefront branch has no
     # checkout code and never reads them.
     $envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*"?(\d+)') { $Matches[1] }
-
-    # The image host stays behind in the same way when -a comes without -s: it
-    # is named by the client's slug, which an application id does not give.
-    if ($ApplicationId -and "$ApplicationId" -ne $envApplicationId -and -not $Slug) {
-        Write-Host "Images still come from VITE_MEDIA_CDN_HOST in productpage-vue\.env:" -ForegroundColor Yellow
-        Write-Host "   the media host is named by the client's slug, and -a does not move it." -ForegroundColor Yellow
-        Write-Host "   If application $ApplicationId belongs to another client, add -s <slug>." -ForegroundColor Yellow
-        Write-Host ""
-    }
-
     if ($ApplicationId -and "$ApplicationId" -ne $envApplicationId) {
         $staleNco = @('NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID', 'NCO_DELIVERY_METHOD_ID') |
             Where-Object { $envContent -match "(?m)^\s*$_\s*=\s*`"?[^`"\s#]" }
@@ -397,6 +436,26 @@ try {
     Ensure-NpmDeps -projPath $fePath
 
     $bffProc = Start-NpmApp -projPath $bffPath -scriptName "dev"
+
+    # -a without -s. The BFF is up first, because it is the one to ask.
+    if ($ApplicationId -and -not $Slug) {
+        Write-Host "Asking the BFF which client owns application $ApplicationId ..."
+        $sharedMediaHost = Get-SharedMediaHost
+        Write-Host ""
+        if ($sharedMediaHost) {
+            Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $sharedMediaHost
+            Write-Host "No -s, so for this run:" -ForegroundColor Cyan
+            Write-Host "   VITE_MEDIA_CDN_HOST  = $sharedMediaHost" -ForegroundColor Cyan
+            Write-Host "   the shared media host with the client's id, and API calls keep the host in bff\.env." -ForegroundColor Cyan
+            Write-Host "   That is this script's shortcut. A storefront uses its own slug in both: -s <slug>." -ForegroundColor Cyan
+        } else {
+            Write-Host "Could not work out the image host for application $ApplicationId." -ForegroundColor Yellow
+            Write-Host "   Images come from VITE_MEDIA_CDN_HOST in productpage-vue\.env, which may name another client." -ForegroundColor Yellow
+            Write-Host "   Name the client's slug to set both hosts: -s <slug>." -ForegroundColor Yellow
+        }
+        Write-Host ""
+    }
+
     $feProc  = Start-NpmApp -projPath $fePath  -scriptName "dev"
 } finally {
     # Both processes inherited what they need at spawn time, so taking the

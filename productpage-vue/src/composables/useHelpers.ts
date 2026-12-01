@@ -31,7 +31,8 @@ const MEDIA_CDN_HOST: string = (import.meta.env.VITE_MEDIA_CDN_HOST ?? '').repla
 // The same goes for the value this variable used to hold: the shared host
 // alone, media.<environment>.cdn-norce.tech, with the client id added here.
 // productpage-vue/.env is not in Git, so a file from then is still on disk,
-// and the shared host finds no file without the id.
+// and the shared host finds no file without the id. With the id after it the
+// address serves, and is left alone.
 const isSharedHostAlone = /^https?:\/\/media\.([a-z0-9-]+\.)?cdn-norce\.tech$/i.test(MEDIA_CDN_HOST);
 
 if (!MEDIA_CDN_HOST || isSharedHostAlone) {
