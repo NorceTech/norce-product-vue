@@ -29,19 +29,26 @@ for (const dir of ['bff', 'productpage-vue']) {
     }
 }
 
+const noBffEnv = !fs.existsSync(path.join(root, 'bff', '.env'));
+
 // A MOCK_DATA already in the environment wins, as it does over bff/.env.
-if (!fs.existsSync(path.join(root, 'bff', '.env')) && process.env.MOCK_DATA === undefined) {
+if (noBffEnv && process.env.MOCK_DATA === undefined) {
     process.env.MOCK_DATA = 'true';
-    // The fixtures are a capture of Norce Open Demo on playground, so their
-    // images are on that client's media host. The frontend has no default for
-    // it (see cdnImg in useHelpers.ts), and Vite lets a variable in the
-    // environment win over productpage-vue/.env.
-    process.env.VITE_MEDIA_CDN_HOST = 'https://norce-open-demo.playground.cdn-norce.tech';
     console.log('');
     console.log('No bff/.env yet, so MOCK_DATA=true for this run: the BFF serves the saved');
     console.log('Norce Open Demo responses in mockdata/ and needs no credentials.');
     console.log('For your own Norce data, copy bff/.env.example to bff/.env and fill it in.');
     console.log('');
+}
+
+// With no bff/.env the environment alone decides the mode, so this is every
+// such run that serves the fixtures, whether MOCK_DATA was set just above or
+// was there already. The fixtures are a capture of Norce Open Demo on
+// playground, so their images are on that client's media host. The frontend
+// has no default for it (see cdnImg in useHelpers.ts), and Vite lets a
+// variable in the environment win over productpage-vue/.env.
+if (noBffEnv && process.env.MOCK_DATA === 'true') {
+    process.env.VITE_MEDIA_CDN_HOST = 'https://norce-open-demo.playground.cdn-norce.tech';
 }
 
 const apps = [

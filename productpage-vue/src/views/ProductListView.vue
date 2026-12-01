@@ -292,6 +292,11 @@ function filterValueLabel(filter: Filter, item: FilterItem) {
 // (from <= price <= to), so the slider's ends have to lie outside the real
 // ones. Rounded to the nearest instead, a product at 1 249.40 would fall
 // outside a slider that ends at 1 249.
+//
+// The lower end stops at 1, because from 0 the slider cannot use its
+// logarithmic scale (see RangeSlider). A catalogue with prices below one
+// currency unit needs finer steps than whole numbers, which this sample does
+// not have: there, a product under 1 is left out once the upper handle moves.
 const absolutePriceRange = computed(() => {
   const item = priceFilterData.value?.Items?.[0];
   return {

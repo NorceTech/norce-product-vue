@@ -27,11 +27,21 @@ const MEDIA_CDN_HOST: string = (import.meta.env.VITE_MEDIA_CDN_HOST ?? '').repla
 // No default, as for APPLICATION_ID in the BFF: the host names one client, and
 // a default would give everyone else 404 on every image, which looks like a
 // data problem. So say what is missing instead.
-if (!MEDIA_CDN_HOST) {
+//
+// The same goes for the value this variable used to hold: the shared host
+// alone, media.<environment>.cdn-norce.tech, with the client id added here.
+// productpage-vue/.env is not in Git, so a file from then is still on disk,
+// and the shared host finds no file without the id.
+const isSharedHostAlone = /^https?:\/\/media\.([a-z0-9-]+\.)?cdn-norce\.tech$/i.test(MEDIA_CDN_HOST);
+
+if (!MEDIA_CDN_HOST || isSharedHostAlone) {
     console.error(
-        'VITE_MEDIA_CDN_HOST is not set, so images have no address. Copy ' +
-        'productpage-vue/.env.example to productpage-vue/.env, set it to your ' +
-        "client's media host and restart the frontend."
+        (isSharedHostAlone
+            ? `VITE_MEDIA_CDN_HOST is ${MEDIA_CDN_HOST}, the shared host, which finds no image without a client id. `
+            : 'VITE_MEDIA_CDN_HOST is not set, so images have no address. ') +
+        "Set it to your client's own media host in productpage-vue/.env, " +
+        'https://<client-slug>.<environment>.cdn-norce.tech, and restart the ' +
+        'frontend. See productpage-vue/.env.example.'
     );
 }
 

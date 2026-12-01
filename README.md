@@ -274,6 +274,12 @@ code, because the host names one client and cannot be worked out from
 so. Point it at the wrong client and every product image 404s while everything
 else looks fine.
 
+An older `productpage-vue/.env` holds the shared host on its own,
+`https://media.<environment>.cdn-norce.tech`, from when the client id was added
+in code. The file is not in Git, so nothing updates it for you: replace the
+value with your client's host. The browser console says so when it finds that
+value.
+
 
 ## BFF Endpoints
 
