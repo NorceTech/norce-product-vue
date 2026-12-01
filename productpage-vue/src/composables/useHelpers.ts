@@ -10,42 +10,52 @@ interface FileLike {
 
 import type { Flag } from '@/types/Flag'
 
-// Norce media CDN. Each client's media lives under its own id:
-//   https://media.<environment>.cdn-norce.tech/<clientId>/<fileKey>
+// Norce media CDN. Each client has a media host of its own, named by its slug:
+//   https://<client-slug>.<environment>.cdn-norce.tech/<fileKey>
+// Production has no environment segment: https://<client-slug>.cdn-norce.tech.
 //
-// The client id comes from GetApplication (Client.Id), so the storefront works
-// out where its own images live rather than being configured separately - point
-// APPLICATION_ID at another tenant and the images follow. Only the environment
-// is configuration, via VITE_MEDIA_CDN_HOST.
-const MEDIA_CDN_HOST: string = (
-    import.meta.env.VITE_MEDIA_CDN_HOST || 'https://media.playground.cdn-norce.tech'
-).replace(/\/+$/, '');
+// The host is configuration, VITE_MEDIA_CDN_HOST in productpage-vue/.env, as
+// the API host is in bff/.env. It cannot be worked out from the application:
+// GetApplication names the client by Id, Key and Name, not by its slug.
+//
+// Norce Admin can show another address for the same media,
+// media.<environment>.cdn-norce.tech/<clientId>/, which is what a client is
+// set up with by default. Use the slug host whatever Admin shows: it is the
+// form Norce documents.
+const MEDIA_CDN_HOST: string = (import.meta.env.VITE_MEDIA_CDN_HOST ?? '').replace(/\/+$/, '');
 
-let mediaClientId: number | string | null = null;
+// No default, as for APPLICATION_ID in the BFF: the host names one client, and
+// a default would give everyone else 404 on every image, which looks like a
+// data problem. So say what is missing instead.
+//
+// The same goes for the value this variable used to hold: the shared host
+// alone, media.<environment>.cdn-norce.tech, with the client id added here.
+// productpage-vue/.env is not in Git, so a file from then is still on disk,
+// and the shared host finds no file without the id. With the id after it the
+// address serves, and is left alone.
+const isSharedHostAlone = /^https?:\/\/media\.([a-z0-9-]+\.)?cdn-norce\.tech$/i.test(MEDIA_CDN_HOST);
 
-/** Set once the application has loaded - see App.vue. */
-export const setMediaClient = (clientId: number | string | null | undefined): void => {
-    mediaClientId = clientId ?? null;
-};
-
-// Empty until the application is known. Views only render after App.vue has
-// loaded it, so in practice this is set before any image is asked for.
-const mediaBase = (): string =>
-    mediaClientId == null ? '' : `${MEDIA_CDN_HOST}/${mediaClientId}/`;
+if (!MEDIA_CDN_HOST || isSharedHostAlone) {
+    console.error(
+        (isSharedHostAlone
+            ? `VITE_MEDIA_CDN_HOST is ${MEDIA_CDN_HOST}, the shared host, which finds no image without a client id. `
+            : 'VITE_MEDIA_CDN_HOST is not set, so images have no address. ') +
+        "Set it to your client's own media host in productpage-vue/.env, " +
+        'https://<client-slug>.<environment>.cdn-norce.tech, and restart the ' +
+        'frontend. See productpage-vue/.env.example.'
+    );
+}
 
 // The key is the file's unique identifier in Norce media storage. The query
 // string controls transforms (e.g. ?h=640 for height).
-export const cdnImg = (key: string, q: string = ''): string => {
-    const base = mediaBase();
-    return base ? `${base}${key}${q}` : '';
-};
+export const cdnImg = (key: string, q: string = ''): string =>
+    MEDIA_CDN_HOST ? `${MEDIA_CDN_HOST}/${key}${q}` : '';
 
 // Path is only populated for external links (e.g. YouTube). Images carry a Key
 // that must be combined with the CDN host.
 export const fileUrl = (f: FileLike): string => {
     if (f.Path) return f.Path;
-    const base = mediaBase();
-    return base ? `${base}${f.Key}` : '';
+    return MEDIA_CDN_HOST ? `${MEDIA_CDN_HOST}/${f.Key}` : '';
 };
 
 // Norce returns dates in Microsoft JSON format: "/Date(1234567890000)/"
