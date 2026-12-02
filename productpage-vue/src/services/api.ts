@@ -1,6 +1,8 @@
 // API client for the BFF. All calls go through /api/* on the same origin.
-// An Axios interceptor appends the current culture to every GET request
-// (except /application itself, which is what tells us the available cultures).
+// An Axios interceptor appends the current culture to the query of every
+// request (except /application, which is what says which cultures there are).
+// The basket calls get it the same way as the reads: the BFF takes the culture
+// from the query and nothing else about the basket's context from the browser.
 
 import axios from 'axios';
 import type { ProductPageData } from '@/types';
@@ -20,8 +22,8 @@ const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(config => {
-  if (config.method === 'get' && config.url && !config.url.includes('/application')) {
-            config.params = {
+  if (config.url && !config.url.includes('/application')) {
+    config.params = {
       ...config.params,
       culture: currentCulture,
     };
@@ -94,8 +96,8 @@ export default {
   updateBasketItem(basketId: string | number, itemId: string | number, payload: any) {
     return apiClient.put(`/basket/${basketId}/items/${itemId}`, payload);
   },
-  deleteBasketItem(basketId: string | number, lineNo: string | number, params?: any) {
-    return apiClient.delete(`/basket/${basketId}/items/${lineNo}`, { params });
+  deleteBasketItem(basketId: string | number, lineNo: string | number) {
+    return apiClient.delete(`/basket/${basketId}/items/${lineNo}`);
   },
   // The basket and the culture only. The BFF builds the rest of the NCO order
   // request, so that the browser cannot add a price list or a currency to it.
