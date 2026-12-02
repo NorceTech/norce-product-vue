@@ -97,7 +97,9 @@ export default {
   deleteBasketItem(basketId: string | number, lineNo: string | number, params?: any) {
     return apiClient.delete(`/basket/${basketId}/items/${lineNo}`, { params });
   },
-  initiateCheckout(payload: any) {
+  // The basket and the culture only. The BFF builds the rest of the NCO order
+  // request, so that the browser cannot add a price list or a currency to it.
+  initiateCheckout(payload: { basketId: string | number; culture: string }) {
     return apiClient.post('/checkout/initiate', payload);
   },
   createNonPspPayment(orderId: string, payload?: any) {

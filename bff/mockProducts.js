@@ -17,18 +17,27 @@ function readMock(fileName) {
 }
 
 // Every capture, with the culture and name it was asked for. A capture that
-// cannot be read is left out, so one broken file does not break the others.
+// cannot be read is left out, so one broken file does not break the others. So
+// is one without a product in it: Norce answers a name it does not find with
+// 200 and null, and fetch.http saves that answer like any other.
 function captures() {
     return fs.readdirSync(path.join(dataDir, 'products'), { recursive: true })
         .filter((file) => file.endsWith('.json'))
         .flatMap((file) => {
             try {
-                return [{ culture: path.dirname(file), name: path.basename(file, '.json'), product: readMock(path.join('products', file)) }];
+                const product = readMock(path.join('products', file));
+                if (!product?.Id) throw new Error('there is no product in it');
+                return [{ culture: path.dirname(file), name: path.basename(file, '.json'), product }];
             } catch (error) {
-                console.error(`[MOCK] Could not read mockdata/products/${file}:`, error.message);
+                console.error(`[MOCK] Left out mockdata/products/${file}:`, error.message);
                 return [];
             }
         });
+}
+
+// Norce compares unique names without regard to case, so the mock does too.
+function sameName(name, other) {
+    return name.toLowerCase() === other?.toLowerCase();
 }
 
 // By name: the capture for this name in this culture. Failing that, the name
@@ -41,14 +50,14 @@ function mockProduct(culture, { uniqueName, id }) {
     const all = captures();
 
     if (uniqueName) {
-        const exact = all.find((c) => c.culture === culture && c.name === uniqueName);
+        const exact = all.find((c) => c.culture === culture && sameName(c.name, uniqueName));
         if (exact) return exact.product;
-        id = all.find((c) => c.name === uniqueName)?.product.Id;
+        id = all.find((c) => sameName(c.name, uniqueName))?.product.Id;
     }
 
     const ids = (p) => [p.Id, ...(p.Variants ?? []).map((v) => v.Id)].map(String);
     const shared = id !== undefined && all.find((c) =>
-        c.culture === culture && c.name === c.product.UniqueName && ids(c.product).includes(String(id)));
+        c.culture === culture && sameName(c.name, c.product.UniqueName) && ids(c.product).includes(String(id)));
     return shared ? shared.product : readMock('product.json');
 }
 

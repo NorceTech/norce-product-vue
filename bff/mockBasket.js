@@ -9,10 +9,12 @@
 // It deliberately mirrors what the Norce Shopping Service returns from
 // GetBasket, including two details that trip people up:
 //
-//   1. `Price` on a basket row is 0.00. The price you display is `PriceDisplay`
-//      (ex VAT) / `PriceDisplayIncVat` (inc VAT). `PriceOriginal` is the price
-//      before promotions. This is the real Shopping Service contract, not a
-//      quirk of the mock — see mockdata/basket.json.
+//   1. `Price` on a basket row is not the price to show. Norce documents it as
+//      a snapshot of `PriceDisplay`, taken when the basket is bought, and
+//      nullable until then; Norce Open Demo answers 0 for an open basket (see
+//      mockdata/basket.json), and the mock does the same. The price you
+//      display is `PriceDisplay` (ex VAT) / `PriceDisplayIncVat` (inc VAT).
+//      `PriceOriginal` is the price before promotions.
 //   2. Not every row is a product. `Type: 1` is a product row, `Type: 3` is a
 //      fee row (freight). Never assume Items only contains things the customer
 //      picked.
@@ -50,8 +52,13 @@ const FREIGHT_ROW = {
 
 let basket = null;
 let nextItemId = 1540;
-let nextLineNo = 1;
 let catalogue = null;
+
+// As in Norce: a new row gets the highest line number plus one, and removing a
+// row leaves the others with the numbers they had.
+function nextLineNo() {
+    return basket.Items.reduce((highest, row) => Math.max(highest, row.LineNo), 0) + 1;
+}
 
 function readMock(fileName) {
     const filePath = path.join(dataDir, fileName);
@@ -109,7 +116,7 @@ function buildRow(partNo, quantity) {
         console.warn(`[MOCK BASKET] PartNo ${partNo} not found in mock catalogue - price set to 0.`);
         return {
             Id: nextItemId++,
-            LineNo: nextLineNo++,
+            LineNo: nextLineNo(),
             ProductId: null,
             PartNo: String(partNo),
             Name: String(partNo),
@@ -137,13 +144,14 @@ function buildRow(partNo, quantity) {
 
     return {
         Id: nextItemId++,
-        LineNo: nextLineNo++,
+        LineNo: nextLineNo(),
         ProductId: product.ProductId,
         PartNo: product.PartNo,
         Name: product.Name,
         UniqueName: product.UniqueName,
         Quantity: quantity,
-        // Mirrors the live service: Price is 0, PriceDisplay is what is charged.
+        // As Open Demo answers for an open basket: Price is 0 and PriceDisplay
+        // is what is charged. See the note at the top of this file.
         Price: 0.0,
         PriceDisplay: exVat,
         PriceDisplayIncVat: incVat,
@@ -165,7 +173,7 @@ function buildFreightRow() {
     return {
         ...FREIGHT_ROW,
         Id: nextItemId++,
-        LineNo: nextLineNo++,
+        LineNo: nextLineNo(),
         Quantity: 1.0,
         Price: 0.0,
         PriceDisplayIncVat: round(FREIGHT_ROW.PriceDisplay * vatRate),
@@ -200,13 +208,6 @@ function recalculate() {
     };
 
     return basket;
-}
-
-function renumberLines() {
-    basket.Items.forEach((row, index) => {
-        row.LineNo = index + 1;
-    });
-    nextLineNo = basket.Items.length + 1;
 }
 
 function emptyBasket() {
@@ -250,7 +251,6 @@ function get() {
 function create(items = []) {
     basket = emptyBasket();
     nextItemId = 1540;
-    nextLineNo = 1;
 
     const seed = Array.isArray(items) ? items : [];
     seed.filter((item) => item && item.PartNo).forEach((item) => {
@@ -272,11 +272,12 @@ function insertItem(partNo, quantity = 1) {
     if (existing) {
         existing.Quantity += Number(quantity) || 1;
     } else {
+        // The product rows are listed ahead of the freight row. That is the
+        // order in the list only: no row changes its LineNo.
         const freight = basket.Items.filter((row) => row.Type !== 1);
         const products = basket.Items.filter((row) => row.Type === 1);
-        products.push(buildRow(partNo, Number(quantity) || 1));
-        basket.Items = [...products, ...(freight.length ? freight : [buildFreightRow()])];
-        renumberLines();
+        basket.Items = [...products, buildRow(partNo, Number(quantity) || 1), ...freight];
+        if (!freight.length) basket.Items.push(buildFreightRow());
     }
 
     return recalculate();
@@ -305,7 +306,6 @@ function deleteItem(lineNo) {
         basket.Items = [];
     }
 
-    renumberLines();
     return recalculate();
 }
 

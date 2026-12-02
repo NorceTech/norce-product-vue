@@ -73,7 +73,8 @@ The repository holds two npm packages, `bff/` and `productpage-vue/`, and the
 `package.json` in the root only drives them: `npm install` there installs both,
 and `npm run dev` starts both in one terminal — the BFF on port 3000, the
 frontend on 5173. With no `bff/.env` yet, it sets `MOCK_DATA=true` for that run
-and says so. Once `bff/.env` exists, that file decides; see
+and says so, and points the images at the media host the fixtures come from.
+Once `bff/.env` exists, the `.env` files decide; see
 [Configuration](#configuration).
 
 ### One terminal per package
@@ -106,6 +107,10 @@ cd productpage-vue
 npm run dev
 ```
 
+Started like this, the frontend reads the media host from
+`productpage-vue/.env`. Create that file first too; without it the pages work
+but no image has an address.
+
 TypeScript is checked with `vue-tsc`, not just transpiled away. `npm run build`
 runs the check first; to check without building:
 
@@ -128,34 +133,55 @@ Four switches point it somewhere else without editing a file, each with a short 
 |---|---|---|
 | `-ApplicationId` | `-a` | Which application (storefront) to show |
 | `-CategorySeed` | `-c` | Root category the product list is scoped to |
-| `-Slug` | `-s` | Tenant slug in the API host name |
-| `-Environment` | `-e` | `playground`, `stage` or `prod` |
+| `-Slug` | `-s` | Your slug, in the API host name and the media CDN host name |
+| `-Environment` | `-e` | `playground`, `stage` or `prod`; needs `-s` |
 
 ```powershell
-.\run.ps1 -a 1042 -c 5                 # Norce Open Demo on playground
-.\run.ps1 -a 1234 -c 7 -e stage        # same slug, stage instead
-.\run.ps1 -a 1234 -c 7 -s acme -e prod # a single-tenant customer
+.\run.ps1 -a 1042 -c 5                 # Norce Open Demo, on the API host bff/.env names
+.\run.ps1 -a 1234 -c 7                 # another application on that host, without its slug
+.\run.ps1 -a 1234 -c 7 -s acme         # application 1234 by its own slug, acme, on playground
+.\run.ps1 -a 1234 -c 7 -s acme -e prod # the same in production
 ```
 
-`-s` defaults to the multi-tenant `norcecommerce` slug and `-e` to `playground`.
-The application id is what selects the tenant, so the neutral slug reaches most
-of them — single-tenant customers have their own deployment and need `-s`.
+`-s` has no default, and `-e` is `playground` when `-s` comes without it. The
+slug is yours: Norce's documentation calls it "your unique merchant
+identifier". Another slug may answer on the API too, because the application id
+selects the application, but calls made by a slug that is not yours cannot be
+traced to you, and that slug can be turned off. So `-e` without `-s` is an
+error instead of a guess.
+
+`-s` composes two hosts, `<slug>.api-se.<environment>.norce.tech` for the API
+and `<slug>.<environment>.cdn-norce.tech` for images. That is how a storefront
+is pointed at a client.
+
+**`-a` and `-c` alone still start a working site**, for any application your
+credentials reach. It is a shortcut for looking at one client after another
+without looking up each slug, and it leaves the hosts as they are not meant to
+be in a storefront:
+
+- The API calls keep the host in `bff/.env`, and so the slug of whoever that
+  file was written for. On the shared environments that host answers for
+  another client's application too.
+- For images the script asks the BFF which client owns the application and
+  uses the shared media host with that client's id,
+  `https://media.<environment>.cdn-norce.tech/<clientId>`, for that run. It
+  overrides `productpage-vue/.env`.
+
+The script says so when it does this. If it cannot work the image host out, it
+says that instead and the images stay with `productpage-vue/.env`.
 
 **Naming a tenant or a host also selects live mode.** Asking for application 1234
 and being served the Open Demo fixtures is never what was meant, so these
 switches set `MOCK_DATA=false`. If the credentials are not in place, the BFF says
 what is missing and stops rather than falling back to the fixtures.
 
-The images follow the tenant on their own: the frontend derives the media CDN
-host from the client id in `GetApplication`, so there is nothing else to change.
-
 **Checkout writes.** The basket and NCO endpoints create rows in whatever tenant
 the BFF is pointed at, so the switch that changes tenant also decides where an
 order attempt lands. Live mode says so at startup.
 
 **`-Mock` is the opposite:** it serves the `/mockdata` fixtures whatever
-`bff/.env` says, and pins the image host to playground, where the fixtures come
-from. It cannot be combined with `-a`, `-s` or `-e`.
+`bff/.env` says, and pins the image host to Norce Open Demo's on playground,
+where the fixtures come from. It cannot be combined with `-a`, `-s` or `-e`.
 
 ```powershell
 .\run.ps1 -Mock
@@ -197,7 +223,7 @@ Both `.env` files are gitignored.
 | Variable | Description | Default |
 |---|---|---|
 | `MOCK_DATA` | Serve the fixtures instead of calling Norce | see below |
-| `API_BASE` | Norce API base URL — `<slug>.api-<region>.playground.norce.tech` | — **required** |
+| `API_BASE` | Norce API base URL — `<slug>.api-<region>.playground.norce.tech`, with your own slug | — **required** |
 | `OAUTH_ID` | OAuth2 client ID | — **required** |
 | `OAUTH_SECRET` | OAuth2 client secret | — **required** |
 | `OAUTH_SCOPE` | OAuth scope | `playground` |
@@ -246,41 +272,15 @@ not reach it.
 which tenant and which slice of the catalogue the storefront shows, and a stale
 default produces an empty shop rather than an error.
 
-### Frontend (`productpage-vue/.env`)
+Checkout (NCO) variables, in the same file. The five marked **required** have
+no default: a tenant-specific fallback would silently point you at the wrong
+merchant or payment method, so the BFF warns at startup instead when they are
+missing.
 
 | Variable | Description | Default |
 |---|---|---|
-| `VITE_MEDIA_CDN_HOST` | Media CDN host for image and file keys | `https://media.playground.cdn-norce.tech` |
-
-Norce returns images and files as keys (GUIDs) — only external links (e.g.
-YouTube) come back with a `Path`. Media is served per client:
-
-```
-https://media.<environment>.cdn-norce.tech/<clientId>/<fileKey>
-```
-
-The client id is **not** configured. It comes from `GetApplication`
-(`Client.Id` — 1000 for Norce Open Demo, for instance), so switching
-`APPLICATION_ID` switches the images with it. Only the environment is a
-setting:
-
-```
-playground:  https://media.playground.cdn-norce.tech
-stage:       https://media.stage.cdn-norce.tech
-production:  https://media.cdn-norce.tech
-```
-
-The per-slug form (`https://<slug>.playground.cdn-norce.tech/<fileKey>`) serves
-the same files, but needs the tenant slug — which the storefront has no way to
-know from the application alone.
-
-Checkout (NCO) variables. The four marked **required** have no default: a
-tenant-specific fallback would silently point you at the wrong merchant or
-payment method, so the BFF warns at startup instead when they are missing.
-
-| Variable | Description | Default |
-|---|---|---|
-| `NCO_BASE` | NCO API base URL | — **required** |
+| `NCO_BASE` | NCO API base URL, the same host as `API_BASE` | — **required** |
+| `NCO_TOKEN` | Static NCO Bearer token, provisioned by Norce for one merchant | — **required** |
 | `NCO_MERCHANT` | NCO merchant identifier | — **required** |
 | `NCO_CHANNEL` | NCO payment channel | — **required** |
 | `NCO_PAYMENT_METHOD_ID` | Payment method set on the basket | — **required** |
@@ -288,7 +288,49 @@ payment method, so the BFF warns at startup instead when they are missing.
 | `NCO_NORCE_ADAPTER` | NCO Norce adapter path | `/checkout/norce-adapter` |
 | `NCO_NONPSP_ADAPTER` | NCO non-PSP adapter path | `/checkout/nonpsp-adapter` |
 | `NCO_ORDER_API` | NCO Order API path | `/checkout/order` |
-| `NCO_TOKEN` | Pre-issued NCO bearer token (skips OAuth for NCO calls) | — |
+
+**Norce Checkout has a token of its own.** The Commerce calls carry an OAuth
+token that the BFF fetches with `OAUTH_ID` and `OAUTH_SECRET`. Norce Checkout
+does not take that token: it uses a static Bearer token that Norce provisions
+for one merchant, sent with the `x-merchant` and `x-channel` headers. Ask your
+Norce contact for yours and put it in `NCO_TOKEN`. Without it the checkout
+routes answer 503 and name it. The BFF used to send the Commerce token when
+`NCO_TOKEN` was not set, which Norce Checkout answers with 401 on playground
+too.
+
+### Frontend (`productpage-vue/.env`)
+
+| Variable | Description | Default |
+|---|---|---|
+| `VITE_MEDIA_CDN_HOST` | Media CDN host of the client, for image and file keys | — **required** |
+
+Norce returns images and files as keys (GUIDs) — only external links (e.g.
+YouTube) come back with a `Path`. An address is the client's media host
+followed by the key, and the host is named by the client's slug:
+
+```
+playground:  https://<client-slug>.playground.cdn-norce.tech/<fileKey>
+stage:       https://<client-slug>.stage.cdn-norce.tech/<fileKey>
+production:  https://<client-slug>.cdn-norce.tech/<fileKey>
+```
+
+Norce Admin can show another address for the same media,
+`media.<environment>.cdn-norce.tech/<clientId>/`, which is what a client is set
+up with by default. Use the slug host whatever Admin shows: it is the form
+Norce documents.
+
+The example file carries Norce Open Demo's host,
+`https://norce-open-demo.playground.cdn-norce.tech`. There is no default in
+code, because the host names one client and cannot be worked out from
+`APPLICATION_ID`: unset, no image has an address, and the browser console says
+so. Point it at the wrong client and every product image 404s while everything
+else looks fine.
+
+An older `productpage-vue/.env` holds the shared host on its own,
+`https://media.<environment>.cdn-norce.tech`, from when the client id was added
+in code. The file is not in Git, so nothing updates it for you: replace the
+value with your client's host. The browser console says so when it finds that
+value.
 
 
 ## Mock Mode
@@ -389,6 +431,13 @@ read from the request body — the price list decides the price, server side.
 | `POST /api/checkout/nonpsp/.../complete` | Complete payment | `checkout-complete.json` |
 | `PUT /api/checkout/orders/:id/customer/billing` | Update billing | `checkout-billing.json` |
 | `PUT /api/checkout/orders/:id/customer/shipping` | Update shipping | `checkout-shipping.json` |
+
+`/api/checkout/initiate` takes `{ basketId, culture }` and nothing else. The BFF
+reads the basket from Norce and builds the NCO order request itself:
+`cartReference` and `currency` come from the basket. The Norce adapter reads
+`priceListSeed` and `country` from that request too, so passing the browser's
+body on would let the browser choose the price list its order is priced by.
+The basket id is still the one the browser keeps, as on the basket routes.
 
 
 ## What the sample simplifies
