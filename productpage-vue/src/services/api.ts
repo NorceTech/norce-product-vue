@@ -84,20 +84,27 @@ export default {
   getApplication() {
     return apiClient.get('/application');
   },
-  getBasket(basketId: string | number) {
-    return apiClient.get(`/basket/${basketId}`);
+  // No basket call says which basket. The BFF keeps the basket id in a cookie
+  // it signs, and the browser sends that cookie along by itself - see
+  // "Which basket a request is about" in bff/index.js.
+  getBasket() {
+    return apiClient.get('/basket');
   },
   createBasket(payload: any) {
     return apiClient.post('/basket', payload);
   },
-  addBasketItem(basketId: string | number, payload: any) {
-    return apiClient.post(`/basket/${basketId}/items`, payload);
+  // The BFF forgets the basket; nothing is deleted in Norce.
+  forgetBasket() {
+    return apiClient.delete('/basket');
   },
-  updateBasketItem(basketId: string | number, itemId: string | number, payload: any) {
-    return apiClient.put(`/basket/${basketId}/items/${itemId}`, payload);
+  addBasketItem(payload: any) {
+    return apiClient.post('/basket/items', payload);
   },
-  deleteBasketItem(basketId: string | number, lineNo: string | number) {
-    return apiClient.delete(`/basket/${basketId}/items/${lineNo}`);
+  updateBasketItem(itemId: string | number, payload: any) {
+    return apiClient.put(`/basket/items/${itemId}`, payload);
+  },
+  deleteBasketItem(lineNo: string | number) {
+    return apiClient.delete(`/basket/items/${lineNo}`);
   },
   // Demo-only, not a lesson endpoint and not a pattern for a storefront API -
   // see composables/useTheme.ts and bff/theme.js.

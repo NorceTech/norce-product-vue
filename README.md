@@ -224,6 +224,15 @@ Both `.env` files are gitignored.
 | `PRODUCT_SERVICE` | Product service path | `/commerce/product/1.1` |
 | `METADATA_SERVICE` | Metadata service path | `/commerce/metadata/1.1` |
 | `LOG_REQUESTS` | Log incoming BFF requests | `true` |
+| `BASKET_COOKIE_SECRET` | Signs the cookie the BFF keeps the basket id in | a random one for each run |
+
+The basket id never comes from the browser's address: Norce's basket ids are a
+running number, so the BFF keeps the id in a cookie and signs it, and a cookie
+it did not sign counts as no basket. With no `BASKET_COOKIE_SECRET` the BFF
+makes a secret up when it starts and says so. That is enough to try the
+storefront, and it means every basket is forgotten when the BFF restarts. Set
+a long random value of your own to keep baskets across restarts; a deployed
+storefront needs one per environment, shared by all its instances.
 
 Mock mode is only ever entered on purpose, but "on purpose" has four sources
 and they are easy to confuse:

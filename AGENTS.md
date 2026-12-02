@@ -43,11 +43,12 @@ Dependency bumps follow the same rule. `.github/dependabot.yml` sends version up
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
 | `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
-| `GET /api/basket/:basketId?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
+| `GET /api/basket?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
 | `POST /api/basket?culture=xx` | `CreateBasket` | in-memory |
-| `POST /api/basket/:basketId/items?culture=xx` | `InsertBasketItem` | in-memory |
-| `PUT /api/basket/:basketId/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
-| `DELETE /api/basket/:basketId/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
+| `DELETE /api/basket` | none: the BFF forgets the basket | none |
+| `POST /api/basket/items?culture=xx` | `InsertBasketItem` | in-memory |
+| `PUT /api/basket/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
+| `DELETE /api/basket/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
 
 The product page makes one call, `/api/productpage`. The BFF composes it from `getProduct`,
 `getPromos` and `getFlags` in parallel, then `getRelations` on the product's `Id` — one function per
@@ -110,14 +111,33 @@ pattern to copy into a real storefront. `CreateBasket` here sets no payment or d
 choosing those is checkout's job.
 
 **The basket's context is set by the BFF, never read from the browser.** A basket route takes the
-culture from the query and the basket and row ids from its path. Everything else Norce is told comes
-from `basketParams()`: no `pricelistSeed`, no `currencyId`, and `createdBy` and `ipAddress` stated by
-the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
+culture from the query, a row id from its path and the basket id from the signed cookie (next
+paragraph). Everything else Norce is told comes from `basketParams()`: no `pricelistSeed`, no
+`currencyId`, and `createdBy` and `ipAddress` stated by the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
 the client's price lists in it, so a forwarded seed is a price hole: on Norce Open Demo, article
 100015 was 249 kr in a basket without a seed and 72.99 kr with `pricelistSeed=22`, a member price
-list that is not on the application (PEX-904). The ids from the path go through `URLSearchParams`
-too. Express decodes a route parameter, so written straight into the address, a basket id sent as
-`5%26pricelistSeed%3D22` would put the seed back.
+list that is not on the application (PEX-904). What a route adds to the query goes through
+`URLSearchParams` too. Express decodes a route parameter, so written straight into the address, a
+line number sent as `3%26pricelistSeed%3D22` would put the seed back.
+
+**The basket id is the BFF's, in a signed cookie.** No basket route takes a basket id from the
+browser. Norce's basket ids are a running number (four test baskets on Open Demo got 1043 to 1046),
+so an id in the address lets a shopper count their way into other shoppers' baskets.
+`rememberBasket()` sets the `basket` cookie from Norce's answer to `CreateBasket`, `basketIdFrom()`
+reads it, and a route that needs a basket answers 404 without one. The cookie is signed with
+`BASKET_COOKIE_SECRET` through `cookie-parser`, because a plain cookie is as easy to change as an
+address: a value the BFF did not sign reads as no basket. It is `httpOnly`, `sameSite: 'lax'` and
+limited to `/api`. Without the secret the BFF makes one up for the run and says so at startup, which
+keeps a fresh clone working and forgets every basket at restart. Do not give the secret a default
+value, in code or in `.env.example`: a secret that everyone has signs nothing.
+
+**A basket is forgotten, not emptied.** `DELETE /api/basket` clears the cookie and calls nothing in
+Norce, and the next add creates a new basket with `CreateBasket`. That is what "Start new basket"
+does (`startNewBasket` in `useBasket.ts`). Do not delete the rows to get an empty basket: it is a
+call per row, and it does nothing to a basket that has become an order. `GET /api/basket` forgets a
+basket by itself when Norce answers `null` for it or `IsEditable: false`, which Norce's reference
+describes as "no longer a basket": paid for or cancelled. `addItem` in `useBasket.ts` treats a 404
+from the insert route as "no basket" and creates one with the item.
 
 `UpdateBasketItem` needs `PartNo` next to the row's `Id`. Norce finds the row by the `Id`, but
 answers 500 "Basket item must have PartNo." without one, so the update route sends both through
