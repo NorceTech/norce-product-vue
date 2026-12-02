@@ -78,15 +78,8 @@ async function loadBasket(basketId?: string | number) {
 async function createBasket(initialItems?: BasketItem[]) {
   isLoading.value = true
   error.value = null
-  const { culture } = useCulture()
   try {
-    const payload: any = {
-      culture: culture.value,
-    }
-    if (initialItems?.length) {
-      payload.items = initialItems
-    }
-    const response = await api.createBasket(payload)
+    const response = await api.createBasket(initialItems?.length ? { items: initialItems } : {})
     setBasket(response.data)
     return response.data
   } catch (err: any) {
@@ -99,7 +92,9 @@ async function createBasket(initialItems?: BasketItem[]) {
 
 // Only PartNo and Quantity are sent to the server. The price list decides the
 // price, server side - a browser must never be able to state what something
-// costs. The BFF enforces the same whitelist in toBasketItem().
+// costs, or which price list it is on. The BFF enforces the same whitelist in
+// toBasketItem(), and sets the rest of the basket's context itself. The culture
+// travels in the query, added to every call in services/api.ts.
 function buildItemPayload(item: BasketItem) {
   return {
     PartNo: item.PartNo,
@@ -141,12 +136,8 @@ async function addItem(item: BasketItem) {
 
   isLoading.value = true
   error.value = null
-  const { culture } = useCulture()
   try {
-    const response = await api.addBasketItem(basket.value.Id, {
-      ...buildItemPayload(item),
-      culture: culture.value,
-    })
+    const response = await api.addBasketItem(basket.value.Id, buildItemPayload(item))
     setBasket(response.data)
     isDrawerOpen.value = true
     return response.data
@@ -165,13 +156,15 @@ async function updateItemQuantity(item: BasketItem, quantity: number) {
   const nextQuantity = Math.max(1, Math.min(9999, Math.floor(quantity)))
   isLoading.value = true
   error.value = null
-  const { culture } = useCulture()
 
   try {
-    const response = await api.updateBasketItem(basket.value.Id, item.Id, {
-      ...buildItemPayload({ ...item, Quantity: nextQuantity }),
-      culture: culture.value,
-    })
+    // PartNo goes along with the new quantity: Norce rejects an update without
+    // it, although the row is the one the Id names.
+    const response = await api.updateBasketItem(
+      basket.value.Id,
+      item.Id,
+      buildItemPayload({ ...item, Quantity: nextQuantity })
+    )
     setBasket(response.data)
     return response.data
   } catch (err: any) {
@@ -188,12 +181,9 @@ async function removeItem(item: BasketItem) {
 
   isLoading.value = true
   error.value = null
-  const { culture } = useCulture()
 
   try {
-    const response = await api.deleteBasketItem(basket.value.Id, item.LineNo, {
-      culture: culture.value,
-    })
+    const response = await api.deleteBasketItem(basket.value.Id, item.LineNo)
     setBasket(response.data)
     return response.data
   } catch (err: any) {
@@ -319,7 +309,6 @@ async function clearBasket() {
 
   isLoading.value = true
   error.value = null
-  const { culture } = useCulture()
 
   try {
     // Delete the product rows one by one, in any order: a row keeps its LineNo
@@ -331,7 +320,7 @@ async function clearBasket() {
       .filter((lineNo): lineNo is number => typeof lineNo === 'number')
 
     for (const lineNo of lineNos) {
-      await api.deleteBasketItem(current.Id, lineNo, { culture: culture.value })
+      await api.deleteBasketItem(current.Id, lineNo)
     }
     // Only once every row is gone. Dropping the reference in `finally` meant a
     // failed delete left a full basket on the server that nothing could reach
