@@ -14,7 +14,9 @@ require('dotenv-expand').expand(require('dotenv').config());
 const express = require('express');
 const cache = require('memory-cache');
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
 const axios = require('axios');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const mockBasket = require('./mockBasket');
@@ -32,6 +34,16 @@ if (logRequests) {
 }
 app.use(cors());
 app.use(express.json());
+// The basket id lives in a cookie that the BFF signs - see "Which basket a
+// request is about" further down. cookie-parser checks the signature on the
+// way in and res.cookie makes it on the way out, both with this secret.
+//
+// Without BASKET_COOKIE_SECRET the BFF makes one up for this run, so that a
+// fresh clone starts without configuration. Every basket is then forgotten
+// when the BFF restarts, and the startup log says so. A deployed storefront
+// sets its own secret, one per environment, shared by all its instances.
+const basketCookieSecret = process.env.BASKET_COOKIE_SECRET || crypto.randomBytes(32).toString('hex');
+app.use(cookieParser(basketCookieSecret));
 const port = process.env.PORT || 3000;
 const cacheDuration = 3600 * 1000; // 1 hour
 // The product page's Norce calls have to fit inside the browser's 15 s (see
@@ -134,6 +146,10 @@ if (useMockData) {
     if (!apiConfig.nco_delivery_method_id) {
         console.warn('[CONFIG] NCO_DELIVERY_METHOD_ID is not set. Baskets are created without a delivery method, which NCO initiate may reject.');
     }
+}
+
+if (!process.env.BASKET_COOKIE_SECRET) {
+    console.log('[CONFIG] BASKET_COOKIE_SECRET is not set, so a random one is used for this run: baskets are forgotten when the BFF restarts.');
 }
 
 const dataDir = path.join(__dirname, '../mockdata');
@@ -373,11 +389,12 @@ function toBasketItem(raw) {
 }
 
 // The query every basket call sends to Norce. The culture is the only part of
-// it that comes from the request, from the query string as for the product
-// calls; `extra` is what the route adds itself, the ids from its path among
-// them. Those go through URLSearchParams too, which encodes them: Express
-// decodes a route parameter, so a basket id sent as `5%26pricelistSeed%3D22`
-// and written straight into the address would add a parameter of its own.
+// it that comes from the request's query string, as for the product calls;
+// `extra` is what the route adds itself: the basket id from the signed cookie
+// and a line number from its path. Those go through URLSearchParams too, which
+// encodes them: Express decodes a route parameter, so a line number sent as
+// `3%26pricelistSeed%3D22` and written straight into the address would add a
+// parameter of its own.
 //
 // pricelistSeed and currencyId are left out on purpose. Norce prices the basket
 // again on every call, by that call's pricelistSeed, and takes any of the
@@ -402,14 +419,66 @@ function basketParams(req, extra = {}) {
 // it is never read from the request.
 const basketCreatedBy = 1;
 
-// Answers a basket call that failed. A live call has already logged what Norce
-// said, in sendData; a throw from mockBasket.js has been logged nowhere, so it
-// is logged here. The routes below catch in both modes for the same reason:
-// they are async, and an error that escapes an async route stops the whole
-// BFF in Express 4 instead of failing the one request.
+// Answers a basket call that failed. A failed Norce call has already been
+// logged with what Norce said, in sendData. Anything else - a throw from
+// mockBasket.js, say - has been logged nowhere, so it is logged here. The
+// routes below catch in both modes for the same reason: they are async, and an
+// error that escapes an async route stops the whole BFF in Express 4 instead
+// of failing the one request.
 function basketFailed(res, message, error) {
-    if (useMockData) console.error(`[MOCK BASKET] ${message}:`, error?.message ?? error);
+    if (!axios.isAxiosError(error)) console.error(`[BASKET] ${message}:`, error?.message ?? error);
     res.status(500).json({ error: message });
+}
+
+// Which basket a request is about.
+//
+// The browser never says. A Norce basket id is a running number, so a BFF that
+// takes it from the address or the body gives every shopper every other
+// shopper's basket: count down from your own id and read theirs, or change it.
+// The BFF keeps the id instead, in a cookie it sets when the basket is created.
+//
+// The cookie is signed, because a cookie comes from the browser too and a
+// plain one is as easy to change as an address. The signature is made with a
+// secret that only the BFF has (see cookieParser at the top), so an id the BFF
+// did not write fails the check and reads as no basket at all.
+//
+// httpOnly keeps the page's scripts from reading the cookie. sameSite 'lax'
+// keeps another site from sending it along with a POST, PUT or DELETE of its
+// own. secure follows the request: it is set when the request came over HTTPS,
+// which behind a proxy needs Express's `trust proxy` setting, as req.ip does.
+const basketCookie = 'basket';
+// How long a basket is remembered is this sample's choice, not a Norce rule:
+// Norce keeps the basket whether the cookie is there or not.
+const basketCookieDays = 30;
+
+function basketCookieAttributes(req) {
+    return { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/api' };
+}
+
+// The id is always the one Norce answered with, never one from the request.
+function rememberBasket(req, res, basketId) {
+    res.cookie(basketCookie, String(basketId), {
+        ...basketCookieAttributes(req),
+        signed: true,
+        maxAge: basketCookieDays * 24 * 60 * 60 * 1000
+    });
+}
+
+function forgetBasket(req, res) {
+    res.clearCookie(basketCookie, basketCookieAttributes(req));
+}
+
+// The basket id from the cookie, or null. cookie-parser answers false for a
+// cookie whose signature does not match, and leaves out one that is not signed.
+function basketIdFrom(req) {
+    return req.signedCookies[basketCookie] || null;
+}
+
+// Answers a call that needs a basket when the request has none: no cookie, or
+// one the BFF did not sign. 404, because for this shopper there is no such
+// basket, whatever number the cookie claimed.
+function noBasket(res) {
+    res.status(404).json({ error: 'No basket' });
 }
 
 // The product page's Norce calls, one function per call. Each owns its
@@ -795,18 +864,50 @@ function basketWithoutCosts(basket) {
     return { ...basket, Items: basket.Items.map(({ Cost, CostUnit, ...item }) => item) };
 }
 
-// Norce Shopping Service — get basket by ID
-app.get('/api/basket/:basketId', async (req, res) => {
+// A basket POST has to be JSON. A form on another site can post here too, and
+// the browser would keep the cookie from the answer to POST /api/basket: the
+// shopper's basket swapped for a new, empty one. A form cannot send JSON, so
+// this one check stops it. PUT and DELETE need none: a form cannot send those.
+app.post(['/api/basket', '/api/basket/items'], (req, res, next) => {
+    if (req.is('application/json')) {
+        next();
+        return;
+    }
+    res.status(415).json({ error: 'A basket call must be sent as JSON' });
+});
+
+// Norce Shopping Service — get the shopper's basket
+app.get('/api/basket', async (req, res) => {
+    const basketId = basketIdFrom(req);
+
+    // No basket is an answer, not an error: the storefront asks on every page
+    // load, and most visitors have none yet.
+    if (!basketId) {
+        res.json(null);
+        return;
+    }
+
     try {
         if (useMockData) {
             res.json(mockBasket.get());
             return;
         }
 
-        const queryParams = basketParams(req, { id: req.params.basketId });
+        const queryParams = basketParams(req, { id: basketId });
         const url = `${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${queryParams}`;
 
         const basketData = await fetchDataNoCache(url);
+
+        // Norce answers null for a basket it does not have, and IsEditable
+        // false for one that "is no longer a basket", as its reference puts
+        // it: paid for or cancelled. Either way the shopper has no basket to
+        // go on with, so the BFF forgets it and the next add creates a new one.
+        if (!basketData?.IsEditable) {
+            forgetBasket(req, res);
+            res.json(null);
+            return;
+        }
+
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
         basketFailed(res, 'Failed to fetch basket', error);
@@ -834,7 +935,9 @@ app.post('/api/basket', async (req, res) => {
 
     try {
         if (useMockData) {
-            res.json(mockBasket.create(basketBody.Items));
+            const basket = mockBasket.create(basketBody.Items);
+            rememberBasket(req, res, basket.Id);
+            res.json(basket);
             return;
         }
 
@@ -847,17 +950,36 @@ app.post('/api/basket', async (req, res) => {
         });
         const url = `${apiConfig.api_base}${apiConfig.shopping_service}/CreateBasket?${queryParams}`;
 
+        // A basket the shopper already had is left in Norce as it is. From here
+        // on the cookie names the new one - but only a basket Norce answered
+        // with: a cookie without a real id would fail every call after it.
         const basketData = await sendData('post', url, basketBody);
+        if (!basketData?.Id) throw new Error('CreateBasket answered without a basket id');
+        rememberBasket(req, res, basketData.Id);
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
         basketFailed(res, 'Failed to create basket', error);
     }
 });
 
-// Norce Shopping Service - add item to basket
-app.post('/api/basket/:basketId/items', async (req, res) => {
+// Forget the basket. No Norce call: the basket stays in Norce as it is, and
+// the next add creates a new one with CreateBasket. That is how a shopper
+// starts over. Deleting the rows to empty a basket is the wrong tool for it:
+// a call per row, and it does nothing to a basket that has become an order.
+app.delete('/api/basket', (req, res) => {
+    forgetBasket(req, res);
+    res.json(null);
+});
+
+// Norce Shopping Service — add item to basket
+app.post('/api/basket/items', async (req, res) => {
+    const basketId = basketIdFrom(req);
     const itemBody = toBasketItem(req.body?.item ?? req.body);
 
+    if (!basketId) {
+        noBasket(res);
+        return;
+    }
     if (!itemBody) {
         res.status(400).json({ error: 'PartNo is required' });
         return;
@@ -869,10 +991,7 @@ app.post('/api/basket/:basketId/items', async (req, res) => {
             return;
         }
 
-        const queryParams = basketParams(req, {
-            basketId: req.params.basketId,
-            createdBy: basketCreatedBy
-        });
+        const queryParams = basketParams(req, { basketId, createdBy: basketCreatedBy });
         const url = `${apiConfig.api_base}${apiConfig.shopping_service}/InsertBasketItem?${queryParams}`;
 
         const basketData = await sendData('post', url, itemBody);
@@ -882,9 +1001,9 @@ app.post('/api/basket/:basketId/items', async (req, res) => {
     }
 });
 
-// Norce Shopping Service - update basket item quantity
-app.put('/api/basket/:basketId/items/:itemId', async (req, res) => {
-    const { basketId, itemId } = req.params;
+// Norce Shopping Service — update basket item quantity
+app.put('/api/basket/items/:itemId', async (req, res) => {
+    const basketId = basketIdFrom(req);
 
     // The row is the one the route names, never one named in the body:
     // honouring a body Id let PUT /items/10 with {"Id": 11} update row 11.
@@ -895,6 +1014,10 @@ app.put('/api/basket/:basketId/items/:itemId', async (req, res) => {
     // null and makes the row unreadable.
     const item = toBasketItem(req.body?.item ?? req.body);
 
+    if (!basketId) {
+        noBasket(res);
+        return;
+    }
     if (!item) {
         res.status(400).json({ error: 'PartNo is required' });
         return;
@@ -902,30 +1025,36 @@ app.put('/api/basket/:basketId/items/:itemId', async (req, res) => {
 
     try {
         if (useMockData) {
-            res.json(mockBasket.updateItem(itemId, item.Quantity));
+            res.json(mockBasket.updateItem(req.params.itemId, item.Quantity));
             return;
         }
 
         const queryParams = basketParams(req, { basketId });
         const url = `${apiConfig.api_base}${apiConfig.shopping_service}/UpdateBasketItem?${queryParams}`;
 
-        const basketData = await sendData('post', url, { Id: Number(itemId), ...item });
+        const basketData = await sendData('post', url, { Id: Number(req.params.itemId), ...item });
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
         basketFailed(res, 'Failed to update basket item', error);
     }
 });
 
-// Norce Shopping Service - remove item from basket
-app.delete('/api/basket/:basketId/items/:lineNo', async (req, res) => {
+// Norce Shopping Service — remove item from basket
+app.delete('/api/basket/items/:lineNo', async (req, res) => {
+    const basketId = basketIdFrom(req);
+
+    if (!basketId) {
+        noBasket(res);
+        return;
+    }
+
     try {
         if (useMockData) {
             res.json(mockBasket.deleteItem(req.params.lineNo));
             return;
         }
 
-        const { basketId, lineNo } = req.params;
-        const queryParams = basketParams(req, { basketId, lineNo });
+        const queryParams = basketParams(req, { basketId, lineNo: req.params.lineNo });
         const url = `${apiConfig.api_base}${apiConfig.shopping_service}/DeleteBasketItem?${queryParams}`;
 
         const basketData = await sendData('post', url, null);
@@ -952,24 +1081,21 @@ function ncoNotConfigured(res) {
     return true;
 }
 
-// NCO - initiate a checkout order from a Norce basket
+// NCO - initiate a checkout order from the shopper's basket
 //
-// The browser says which basket and in which culture, and the BFF builds the
-// order request from that. The body used to go on to Norce as it came, and the
-// Norce adapter reads more from it than a basket: priceListSeed, currency and
-// country too. Forwarded, a priceListSeed would let the browser pick the price
-// list its order is priced by - the same hole as a price in a basket call, see
-// toBasketItem.
-//
-// The basket id is still the browser's word, as it is on every basket route.
-// When the BFF keeps the basket id itself (PEX-904), this route reads it from
-// there and takes nothing but the culture from the browser.
+// The BFF builds the order request itself. The browser sends nothing but the
+// culture, in the query as on the basket routes, and the basket is the one in
+// the signed cookie - see "Which basket a request is about". The request body
+// used to go on to Norce as it came, and the Norce adapter reads more from it
+// than a basket: priceListSeed, currency and country too. Forwarded, a
+// priceListSeed would let the browser pick the price list its order is priced
+// by - the same hole as a price in a basket call, see toBasketItem.
 app.post('/api/checkout/initiate', async (req, res) => {
     // Checked in both modes, so that the fixtures do not accept a request the
-    // real route refuses. The adapter reads cartReference as a whole number.
-    const basketId = Number(req.body?.basketId);
-    if (!Number.isInteger(basketId) || basketId <= 0) {
-        res.status(400).json({ error: 'basketId is required' });
+    // real route refuses.
+    const basketId = basketIdFrom(req);
+    if (!basketId) {
+        noBasket(res);
         return;
     }
 
@@ -982,7 +1108,7 @@ app.post('/api/checkout/initiate', async (req, res) => {
     }
     if (ncoNotConfigured(res)) return;
 
-    const culture = req.body?.culture;
+    const { culture } = req.query;
 
     try {
         // The order's currency is the basket's own, as Norce has it. Sent
@@ -1053,10 +1179,16 @@ app.put('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId', async (req, 
 });
 
 // NCO Non-PSP adapter - complete the payment and finalize the order
+//
+// Once the order is placed its basket is no longer a basket, so the BFF forgets
+// it, as "Start new basket" does: the next add creates a new one with
+// CreateBasket. Nothing in Norce is changed or deleted - a placed order's
+// basket cannot be.
 app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', async (req, res) => {
     if (useMockData) {
         const data = readJson('checkout-complete.json', res);
         if (data) {
+            forgetBasket(req, res);
             res.json(data);
         }
         return;
@@ -1068,6 +1200,7 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', as
 
     try {
         const paymentData = await sendNcoData('post', url, req.body || {});
+        forgetBasket(req, res);
         res.json(paymentData);
     } catch (error) {
         failWith(res, 'Failed to complete non-PSP payment', error);

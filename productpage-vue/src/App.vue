@@ -45,7 +45,7 @@ const cultures = ref<Culture[]>([]);
 const applicationName = ref<string>('');
 const { culture: globalCulture } = useCulture();
 const isCultureInitialized = inject('isCultureInitialized') as Ref<boolean>;
-const { itemCount, toggleDrawer, initFromStorage } = useBasket();
+const { itemCount, toggleDrawer, restoreBasket } = useBasket();
 const route = useRoute();
 const router = useRouter();
 
@@ -68,7 +68,7 @@ onMounted(async () => {
   // basket has no business deciding when the storefront renders. Awaiting it left
   // isCultureInitialized false until the restore came back, so a slow basket meant
   // no product view at all. Not awaiting it means the cart badge fills in late.
-  initFromStorage();
+  restoreBasket();
 
   try {
     const { data } = await api.getApplication();

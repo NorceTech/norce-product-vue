@@ -231,7 +231,6 @@ const {
   subtotal,
   subtotalIncVat,
   resolveUnitPrice,
-  clearBasket,
 } = useBasket()
 const { culture } = useCulture()
 const { t } = useI18n()
@@ -333,12 +332,10 @@ async function initCheckout() {
       return
     }
 
-    // Which basket and which culture, and nothing more: the BFF builds the
-    // NCO order request, and takes the currency from the basket in Norce.
-    const orderResponse = await api.initiateCheckout({
-      basketId: basket.value.Id,
-      culture: culture.value,
-    })
+    // The BFF knows which basket from its cookie and takes the culture from the
+    // query. It builds the NCO order request, with the currency of the basket
+    // in Norce.
+    const orderResponse = await api.initiateCheckout()
     if (thisStart !== latestStart) return
     const newOrderId: string = orderResponse.data.id
     orderId.value = newOrderId
@@ -396,7 +393,10 @@ async function completeCheckout() {
     isComplete.value = true
     completeError.value = null
     error.value = null // otherwise a previous "fix the errors" message sits next to the confirmation
-    await clearBasket()
+    // The BFF forgot the basket when the payment was completed. Reading it
+    // again empties the drawer; nothing in Norce is deleted, since a placed
+    // order's basket cannot be changed.
+    await loadBasket()
   } catch (err: any) {
     completeError.value = getErrorMessage(err, t('checkout.completeError'))
   } finally {

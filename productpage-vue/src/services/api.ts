@@ -84,25 +84,33 @@ export default {
   getApplication() {
     return apiClient.get('/application');
   },
-  getBasket(basketId: string | number) {
-    return apiClient.get(`/basket/${basketId}`);
+  // No basket call says which basket. The BFF keeps the basket id in a cookie
+  // it signs, and the browser sends that cookie along by itself - see
+  // "Which basket a request is about" in bff/index.js.
+  getBasket() {
+    return apiClient.get('/basket');
   },
   createBasket(payload: any) {
     return apiClient.post('/basket', payload);
   },
-  addBasketItem(basketId: string | number, payload: any) {
-    return apiClient.post(`/basket/${basketId}/items`, payload);
+  // The BFF forgets the basket; nothing is deleted in Norce.
+  forgetBasket() {
+    return apiClient.delete('/basket');
   },
-  updateBasketItem(basketId: string | number, itemId: string | number, payload: any) {
-    return apiClient.put(`/basket/${basketId}/items/${itemId}`, payload);
+  addBasketItem(payload: any) {
+    return apiClient.post('/basket/items', payload);
   },
-  deleteBasketItem(basketId: string | number, lineNo: string | number) {
-    return apiClient.delete(`/basket/${basketId}/items/${lineNo}`);
+  updateBasketItem(itemId: string | number, payload: any) {
+    return apiClient.put(`/basket/items/${itemId}`, payload);
   },
-  // The basket and the culture only. The BFF builds the rest of the NCO order
+  deleteBasketItem(lineNo: string | number) {
+    return apiClient.delete(`/basket/items/${lineNo}`);
+  },
+  // No body: the culture goes in the query, as on every call, and the basket
+  // is the one in the BFF's cookie. The BFF builds the rest of the NCO order
   // request, so that the browser cannot add a price list or a currency to it.
-  initiateCheckout(payload: { basketId: string | number; culture: string }) {
-    return apiClient.post('/checkout/initiate', payload);
+  initiateCheckout() {
+    return apiClient.post('/checkout/initiate');
   },
   createNonPspPayment(orderId: string, payload?: any) {
     return apiClient.post(`/checkout/nonpsp/orders/${orderId}/payments`, payload ?? {});
