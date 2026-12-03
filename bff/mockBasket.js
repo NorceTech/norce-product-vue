@@ -15,9 +15,12 @@
 //      mockdata/basket.json), and the mock does the same. The price you
 //      display is `PriceDisplay` (ex VAT) / `PriceDisplayIncVat` (inc VAT).
 //      `PriceOriginal` is the price before promotions.
-//   2. Not every row is a product. `Type: 1` is a product row, `Type: 3` is a
-//      fee row (freight). Never assume Items only contains things the customer
-//      picked.
+//   2. Not every row is something the shopper picked, and `Type` does not
+//      say which: it is the product's SKU type. Freight (3), invoice fee (9)
+//      and sales tax (35) are rows Norce adds itself; a service or a package
+//      is chosen like any article, and a package's contents come back as rows
+//      of their own with a `ParentLineNo`. The mock makes only article rows
+//      (type 1) and one freight row. See productpage-vue/src/lib/basketRows.ts.
 //
 // Prices are resolved here, on the server, from the mock product catalogue —
 // never taken from the request body. That is how the live Shopping Service
@@ -49,6 +52,11 @@ const FREIGHT_ROW = {
     UOM: '',
     ImageKey: null,
 };
+
+// The SKU types Norce sums as freight and fees in Summary, as in basketRows.ts.
+const FREIGHT_TYPE = 3;
+const FEE_TYPES = [FREIGHT_TYPE, 9, 35];
+const isFee = (row) => FEE_TYPES.includes(row.Type);
 
 let basket = null;
 let nextItemId = 1540;
@@ -197,13 +205,16 @@ function amountBucket(rows) {
 }
 
 function recalculate() {
-    const productRows = basket.Items.filter((row) => row.Type === 1);
-    const freightRows = basket.Items.filter((row) => row.Type === 3);
+    // As Norce's Summary: Items is every row but the fees and a package's
+    // contents, Freigt the freight rows, Fees invoice fee and sales tax.
+    const itemRows = basket.Items.filter((row) => !isFee(row) && row.ParentLineNo == null);
+    const freightRows = basket.Items.filter((row) => row.Type === FREIGHT_TYPE);
+    const feeRows = basket.Items.filter((row) => isFee(row) && row.Type !== FREIGHT_TYPE);
 
     basket.Summary = {
-        Items: amountBucket(productRows),
+        Items: amountBucket(itemRows),
         Freigt: amountBucket(freightRows),
-        Fees: { Amount: 0.0, Vat: 0.0, AmountIncVat: 0.0 },
+        Fees: amountBucket(feeRows),
         Total: amountBucket(basket.Items),
     };
 
@@ -268,14 +279,16 @@ function create(items = []) {
 function insertItem(partNo, quantity = 1) {
     ensureBasket();
 
-    const existing = basket.Items.find((row) => row.Type === 1 && row.PartNo === String(partNo));
+    const existing = basket.Items.find(
+        (row) => !isFee(row) && row.ParentLineNo == null && row.IsEditable && row.PartNo === String(partNo)
+    );
     if (existing) {
         existing.Quantity += Number(quantity) || 1;
     } else {
         // The product rows are listed ahead of the freight row. That is the
         // order in the list only: no row changes its LineNo.
-        const freight = basket.Items.filter((row) => row.Type !== 1);
-        const products = basket.Items.filter((row) => row.Type === 1);
+        const freight = basket.Items.filter(isFee);
+        const products = basket.Items.filter((row) => !isFee(row));
         basket.Items = [...products, buildRow(partNo, Number(quantity) || 1), ...freight];
         if (!freight.length) basket.Items.push(buildFreightRow());
     }
@@ -302,7 +315,7 @@ function deleteItem(lineNo) {
     basket.Items = basket.Items.filter((row) => String(row.LineNo) !== String(lineNo));
 
     // Drop the freight row once the last product row is gone.
-    if (!basket.Items.some((row) => row.Type === 1)) {
+    if (basket.Items.every(isFee)) {
         basket.Items = [];
     }
 
