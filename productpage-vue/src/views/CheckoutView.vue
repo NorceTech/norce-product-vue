@@ -309,6 +309,9 @@ let latestStart = 0
 // meanwhile. See the culture watcher.
 let completing = false
 let switchedWhileCompleting = false
+// The basket the order is for: the one the summary showed when this start
+// asked for the order. See the basket watcher.
+let orderedBasketId: number | null = null
 
 async function initCheckout() {
   const thisStart = ++latestStart
@@ -323,6 +326,7 @@ async function initCheckout() {
   paymentMethods.value = []
   selectedMethod.value = null
   completeError.value = null
+  orderedBasketId = null
 
   try {
     await loadBasket()
@@ -331,6 +335,7 @@ async function initCheckout() {
       error.value = t('checkout.empty')
       return
     }
+    orderedBasketId = basket.value.Id
 
     // The BFF knows which basket from its cookie and takes the culture from the
     // query. It builds the NCO order request, with the currency of the basket
@@ -477,6 +482,16 @@ watch(culture, () => {
     return
   }
   initCheckout()
+})
+
+// Another tab can start a new basket while this one shows the checkout, and the
+// summary here follows it when this tab comes back into view. The order and its
+// payment were made for the basket the checkout started with, so a different
+// basket - or none - starts the checkout over. Not while the order is being
+// placed and not once it is, as for a language switch.
+watch(() => basket.value?.Id, (basketId) => {
+  if (orderedBasketId === null || completing || isComplete.value) return
+  if (basketId !== orderedBasketId) initCheckout()
 })
 </script>
 

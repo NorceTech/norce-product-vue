@@ -1184,11 +1184,17 @@ app.put('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId', async (req, 
 // it, as "Start new basket" does: the next add creates a new one with
 // CreateBasket. Nothing in Norce is changed or deleted - a placed order's
 // basket cannot be.
+//
+// Only a request that brings the basket cookie forgets it. A form posted here
+// from another site brings none, since the cookie is sameSite 'lax', so it
+// cannot use this route to reset a shopper's basket.
 app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', async (req, res) => {
+    const hasBasket = Boolean(basketIdFrom(req));
+
     if (useMockData) {
         const data = readJson('checkout-complete.json', res);
         if (data) {
-            forgetBasket(req, res);
+            if (hasBasket) forgetBasket(req, res);
             res.json(data);
         }
         return;
@@ -1200,7 +1206,7 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', as
 
     try {
         const paymentData = await sendNcoData('post', url, req.body || {});
-        forgetBasket(req, res);
+        if (hasBasket) forgetBasket(req, res);
         res.json(paymentData);
     } catch (error) {
         failWith(res, 'Failed to complete non-PSP payment', error);

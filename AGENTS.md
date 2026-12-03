@@ -191,7 +191,11 @@ choose the price list its order is priced by. The address forms start on `DEMO_C
 Demo's market) in `CheckoutView.vue`, marked as a demo default.
 
 **The completion forgets the basket.** When NCO answers the complete call, the BFF clears the basket
-cookie, in mock mode too, and `CheckoutView.vue` reads the basket again, which empties the drawer.
+cookie, in mock mode too, but only when the request brought the cookie: a form posted from another site
+brings none (`sameSite: 'lax'`), so it cannot reset the basket. `CheckoutView.vue` then reads the basket
+again, which empties the drawer. It also starts the checkout over when the basket changes under it, as it
+does when another tab starts a new basket, so an order is never placed for a basket the page no longer
+shows.
 Nothing in Norce is deleted: a placed order's basket cannot be changed, and `DeleteBasketItem` on one
 answered 200 and left the row in place (Open Demo, basket 1046, PEX-904). The next add creates a new
 basket with `CreateBasket`.
