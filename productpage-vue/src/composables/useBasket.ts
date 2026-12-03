@@ -215,6 +215,16 @@ watch(useCulture().culture, (newCulture, oldCulture) => {
   serialize(loadBasket)
 })
 
+// Another tab of the storefront shares the cookie, so it can start a new basket
+// while this one still shows the old - and a remove here would then be sent
+// with a line number from the old basket and land on the new. Reading the
+// basket again when this tab comes back into view keeps the rows on screen
+// those of the basket the BFF will act on. Two windows side by side are not
+// covered: see "What the sample simplifies" in the README.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') serialize(loadBasket)
+})
+
 // Norce basket rows are not all products: Type 1 is a product row, anything
 // else is a fee row (freight, invoice fee) that Norce maintains itself. Rows
 // without a Type are treated as products so older payloads still work.

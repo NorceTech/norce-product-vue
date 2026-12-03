@@ -758,6 +758,18 @@ function basketWithoutCosts(basket) {
     return { ...basket, Items: basket.Items.map(({ Cost, CostUnit, ...item }) => item) };
 }
 
+// A basket POST has to be JSON. A form on another site can post here too, and
+// the browser would keep the cookie from the answer to POST /api/basket: the
+// shopper's basket swapped for a new, empty one. A form cannot send JSON, so
+// this one check stops it. PUT and DELETE need none: a form cannot send those.
+app.post(['/api/basket', '/api/basket/items'], (req, res, next) => {
+    if (req.is('application/json')) {
+        next();
+        return;
+    }
+    res.status(415).json({ error: 'A basket call must be sent as JSON' });
+});
+
 // Norce Shopping Service — get the shopper's basket
 app.get('/api/basket', async (req, res) => {
     const basketId = basketIdFrom(req);

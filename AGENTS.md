@@ -129,7 +129,11 @@ reads it, and a route that needs a basket answers 404 without one. The cookie is
 address: a value the BFF did not sign reads as no basket. It is `httpOnly`, `sameSite: 'lax'` and
 limited to `/api`. Without the secret the BFF makes one up for the run and says so at startup, which
 keeps a fresh clone working and forgets every basket at restart. Do not give the secret a default
-value, in code or in `.env.example`: a secret that everyone has signs nothing.
+value, in code or in `.env.example`: a secret that everyone has signs nothing. A basket POST has to be
+JSON (one check ahead of the routes): a form on another site can post to `/api/basket`, the browser
+would keep the cookie from the answer, and a form cannot send JSON. Tabs share the cookie, so
+`useBasket.ts` reads the basket again when its tab comes back into view; the README names what that
+leaves open under "What the sample simplifies".
 
 **A basket is forgotten, not emptied.** `DELETE /api/basket` clears the cookie and calls nothing in
 Norce, and the next add creates a new basket with `CreateBasket`. That is what "Start new basket"
