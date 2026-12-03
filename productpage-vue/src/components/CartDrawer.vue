@@ -56,7 +56,7 @@
               <strong>{{ formatCurrency(subtotalIncVat) }}</strong>
             </div>
           </div>
-          <button class="btn btn-outline cart-clear" :disabled="isLoading" @click="clearBasket">
+          <button class="btn btn-outline cart-clear" :disabled="isLoading" @click="startNewBasket">
             {{ $t('cart.clear') }}
           </button>
           <router-link :to="{ name: 'CheckoutView' }" class="btn primary cart-checkout" @click="closeDrawer">
@@ -87,7 +87,7 @@ const {
   subtotal,
   subtotalIncVat,
   resolveUnitPrice,
-  clearBasket,
+  startNewBasket,
 } = useBasket()
 const { culture } = useCulture()
 

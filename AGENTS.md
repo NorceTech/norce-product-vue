@@ -47,11 +47,12 @@ adds. The tables are per branch — `storefront`'s stops after the basket.
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
 | `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
-| `GET /api/basket/:basketId?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
+| `GET /api/basket?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
 | `POST /api/basket?culture=xx` | `CreateBasket` | in-memory |
-| `POST /api/basket/:basketId/items?culture=xx` | `InsertBasketItem` | in-memory |
-| `PUT /api/basket/:basketId/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
-| `DELETE /api/basket/:basketId/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
+| `DELETE /api/basket` | none: the BFF forgets the basket | none |
+| `POST /api/basket/items?culture=xx` | `InsertBasketItem` | in-memory |
+| `PUT /api/basket/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
+| `DELETE /api/basket/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
 
 The product page makes one call, `/api/productpage`. The BFF composes it from `getProduct`,
 `getPromos` and `getFlags` in parallel, then `getRelations` on the product's `Id` — one function per
@@ -115,14 +116,37 @@ pattern to copy into a real storefront. `CreateBasket` defaults `PaymentMethodId
 a delivery method; on `storefront` it sets neither, since there is no checkout to satisfy.
 
 **The basket's context is set by the BFF, never read from the browser.** A basket route takes the
-culture from the query and the basket and row ids from its path. Everything else Norce is told comes
-from `basketParams()`: no `pricelistSeed`, no `currencyId`, and `createdBy` and `ipAddress` stated by
-the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
+culture from the query, a row id from its path and the basket id from the signed cookie (next
+paragraph). Everything else Norce is told comes from `basketParams()`: no `pricelistSeed`, no
+`currencyId`, and `createdBy` and `ipAddress` stated by the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
 the client's price lists in it, so a forwarded seed is a price hole: on Norce Open Demo, article
 100015 was 249 kr in a basket without a seed and 72.99 kr with `pricelistSeed=22`, a member price
-list that is not on the application (PEX-904). The ids from the path go through `URLSearchParams`
-too. Express decodes a route parameter, so written straight into the address, a basket id sent as
-`5%26pricelistSeed%3D22` would put the seed back.
+list that is not on the application (PEX-904). What a route adds to the query goes through
+`URLSearchParams` too. Express decodes a route parameter, so written straight into the address, a
+line number sent as `3%26pricelistSeed%3D22` would put the seed back.
+
+**The basket id is the BFF's, in a signed cookie.** No basket route takes a basket id from the
+browser. Norce's basket ids are a running number (four test baskets on Open Demo got 1043 to 1046),
+so an id in the address lets a shopper count their way into other shoppers' baskets.
+`rememberBasket()` sets the `basket` cookie from Norce's answer to `CreateBasket`, `basketIdFrom()`
+reads it, and a route that needs a basket answers 404 without one. The cookie is signed with
+`BASKET_COOKIE_SECRET` through `cookie-parser`, because a plain cookie is as easy to change as an
+address: a value the BFF did not sign reads as no basket. It is `httpOnly`, `sameSite: 'lax'` and
+limited to `/api`. Without the secret the BFF makes one up for the run and says so at startup, which
+keeps a fresh clone working and forgets every basket at restart. Do not give the secret a default
+value, in code or in `.env.example`: a secret that everyone has signs nothing. A basket POST has to be
+JSON (one check ahead of the routes): a form on another site can post to `/api/basket`, the browser
+would keep the cookie from the answer, and a form cannot send JSON. Tabs share the cookie, so
+`useBasket.ts` reads the basket again when its tab comes back into view; the README names what that
+leaves open under "What the sample simplifies".
+
+**A basket is forgotten, not emptied.** `DELETE /api/basket` clears the cookie and calls nothing in
+Norce, and the next add creates a new basket with `CreateBasket`. That is what "Start new basket"
+does (`startNewBasket` in `useBasket.ts`). Do not delete the rows to get an empty basket: it is a
+call per row, and it does nothing to a basket that has become an order. `GET /api/basket` forgets a
+basket by itself when Norce answers `null` for it or `IsEditable: false`, which Norce's reference
+describes as "no longer a basket": paid for or cancelled. `addItem` in `useBasket.ts` treats a 404
+from the insert route as "no basket" and creates one with the item.
 
 `UpdateBasketItem` needs `PartNo` next to the row's `Id`. Norce finds the row by the `Id`, but
 answers 500 "Basket item must have PartNo." without one, so the update route sends both through
@@ -158,13 +182,23 @@ carry `NCO_TOKEN`, a static Bearer token that Norce provisions for one merchant,
 authorized for this merchant", on playground too (read calls to the order API and both adapters,
 2026-12-01).
 
-**`/api/checkout/initiate` takes `{ basketId, culture }` and builds the NCO request itself**, with
-`cartReference` and `currency` from the basket as `GetBasket` answers it. Do not pass the browser's body
-on: the Norce adapter reads `priceListSeed` and `country` from it too (`OrdersController.CreateOrder` in
-checkout-norce-adapter), so the browser would choose the price list its order is priced by. The basket
-id still comes from the browser, as on the basket routes; when the BFF keeps it itself (PEX-904), this
-route reads it from there. The address forms start on `DEMO_COUNTRY` (`SE`, Open Demo's market) in
-`CheckoutView.vue`, marked as a demo default.
+**`/api/checkout/initiate` takes nothing from the browser but the culture, and builds the NCO request
+itself.** The culture comes from the query and the basket from the signed cookie, as on the basket
+routes, so it answers 404 without a basket. `cartReference` and `currency` come from the basket as
+`GetBasket` answers it. Do not pass the browser's body on: the Norce adapter reads `priceListSeed` and
+`country` from it too (`OrdersController.CreateOrder` in checkout-norce-adapter), so the browser would
+choose the price list its order is priced by. The address forms start on `DEMO_COUNTRY` (`SE`, Open
+Demo's market) in `CheckoutView.vue`, marked as a demo default.
+
+**The completion forgets the basket.** When NCO answers the complete call, the BFF clears the basket
+cookie, in mock mode too, but only when the request brought the cookie: a form posted from another site
+brings none (`sameSite: 'lax'`), so it cannot reset the basket. `CheckoutView.vue` then reads the basket
+again, which empties the drawer. It also starts the checkout over when the basket changes under it, as it
+does when another tab starts a new basket, so an order is never placed for a basket the page no longer
+shows.
+Nothing in Norce is deleted: a placed order's basket cannot be changed, and `DeleteBasketItem` on one
+answered 200 and left the row in place (Open Demo, basket 1046, PEX-904). The next add creates a new
+basket with `CreateBasket`.
 
 `GET /api/theme?culture=xx` (`GetProductByPartNo`, `theme.json`) is left out of the table on purpose: it is demo plumbing in `bff/theme.js`, not part of what the lessons teach.
 
@@ -199,7 +233,7 @@ route reads it from there. The address forms start on `DEMO_COUNTRY` (`SE`, Open
 - **Names can carry HTML entities** — Norce returns text as it is stored, and Norce Open Demo has a product named `…13&quot;`. Show product names through `decodeEntities()` in `useHelpers`; `ProductCard` and `getAlt` already do. Vue escapes `{{ }}`, so without it the entity shows as written.
 - **`ProductCard.vue`** — reuse for any product grid. Extend with props rather than duplicating.
 - **`RouterView` is keyed on the page, not the culture** — the path without its culture segment. Another product is another page, so it is built from scratch; keyed on culture alone, a related-product link changed the URL and nothing else. A language switch keeps the view, so every view that shows culture-specific data watches the culture itself. A new view must do the same, or it keeps the old language. `ProductPage` takes the culture as a prop and watches that: only a living page on the same unique name sees it change, so Back to the product in another language is a new page rather than a switch.
-- **`useBasket.ts`** — composable managing basket state, localStorage persistence, and all basket API calls. `clearBasket()` deletes the rows in Norce before dropping the local reference; clearing only localStorage leaves a full basket behind on the server.
+- **`useBasket.ts`** — composable managing basket state and all basket API calls. It holds no basket id: the BFF keeps it in a signed cookie. `startNewBasket()` asks the BFF to forget the basket and deletes nothing in Norce, and the checkout forgets it through the BFF once the order is placed.
 - **Translations** — all user-facing strings use `vue-i18n` keys in `src/locales/en.json` and `sv.json`.
 
 ## Updating Mock Data

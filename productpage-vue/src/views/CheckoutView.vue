@@ -231,7 +231,6 @@ const {
   subtotal,
   subtotalIncVat,
   resolveUnitPrice,
-  clearBasket,
 } = useBasket()
 const { culture } = useCulture()
 const { t } = useI18n()
@@ -310,6 +309,9 @@ let latestStart = 0
 // meanwhile. See the culture watcher.
 let completing = false
 let switchedWhileCompleting = false
+// The basket the order is for: the one the summary showed when this start
+// asked for the order. See the basket watcher.
+let orderedBasketId: number | null = null
 
 async function initCheckout() {
   const thisStart = ++latestStart
@@ -324,6 +326,7 @@ async function initCheckout() {
   paymentMethods.value = []
   selectedMethod.value = null
   completeError.value = null
+  orderedBasketId = null
 
   try {
     await loadBasket()
@@ -332,13 +335,12 @@ async function initCheckout() {
       error.value = t('checkout.empty')
       return
     }
+    orderedBasketId = basket.value.Id
 
-    // Which basket and which culture, and nothing more: the BFF builds the
-    // NCO order request, and takes the currency from the basket in Norce.
-    const orderResponse = await api.initiateCheckout({
-      basketId: basket.value.Id,
-      culture: culture.value,
-    })
+    // The BFF knows which basket from its cookie and takes the culture from the
+    // query. It builds the NCO order request, with the currency of the basket
+    // in Norce.
+    const orderResponse = await api.initiateCheckout()
     if (thisStart !== latestStart) return
     const newOrderId: string = orderResponse.data.id
     orderId.value = newOrderId
@@ -396,7 +398,10 @@ async function completeCheckout() {
     isComplete.value = true
     completeError.value = null
     error.value = null // otherwise a previous "fix the errors" message sits next to the confirmation
-    await clearBasket()
+    // The BFF forgot the basket when the payment was completed. Reading it
+    // again empties the drawer; nothing in Norce is deleted, since a placed
+    // order's basket cannot be changed.
+    await loadBasket()
   } catch (err: any) {
     completeError.value = getErrorMessage(err, t('checkout.completeError'))
   } finally {
@@ -477,6 +482,16 @@ watch(culture, () => {
     return
   }
   initCheckout()
+})
+
+// Another tab can start a new basket while this one shows the checkout, and the
+// summary here follows it when this tab comes back into view. The order and its
+// payment were made for the basket the checkout started with, so a different
+// basket - or none - starts the checkout over. Not while the order is being
+// placed and not once it is, as for a language switch.
+watch(() => basket.value?.Id, (basketId) => {
+  if (orderedBasketId === null || completing || isComplete.value) return
+  if (basketId !== orderedBasketId) initCheckout()
 })
 </script>
 
