@@ -3,8 +3,10 @@ import api from '@/services/api'
 import { useCulture } from '@/composables/useCulture'
 import type { Basket, BasketItem } from '@/types'
 
-const STORAGE_KEY = 'demo_basket_id'
-
+// Which basket is the shopper's is not kept here. The BFF keeps the basket id in
+// a cookie it signs, and no call below names a basket: a Norce basket id is a
+// running number, so an id the browser could send is an id it could change to
+// someone else's. This module holds only what the BFF last answered.
 const basket = ref<Basket | null>(null)
 const isLoading = ref(false)
 const error = ref<string | null>(null)
@@ -14,8 +16,8 @@ let isInitialized = false
 /**
  * Basket calls run one at a time.
  *
- * Two quick adds on an empty basket would otherwise both find no basket id, and
- * each create a basket: two baskets in Norce, one of them forgotten. And every
+ * Two quick adds on an empty basket would otherwise both find no basket, and
+ * each create one: two baskets in Norce, one of them forgotten. And every
  * answer is the whole basket, so with two calls in flight the one that answers
  * last decides what the drawer shows, whichever was sent last.
  *
@@ -36,37 +38,15 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
   return result
 }
 
-function getStoredBasketId(): string | null {
-  if (typeof window === 'undefined') return null
-  return window.localStorage.getItem(STORAGE_KEY)
-}
-
-function setStoredBasketId(basketId: string | number | null) {
-  if (typeof window === 'undefined') return
-  if (basketId) {
-    window.localStorage.setItem(STORAGE_KEY, String(basketId))
-  } else {
-    window.localStorage.removeItem(STORAGE_KEY)
-  }
-}
-
-function setBasket(next: Basket | null) {
-  basket.value = next
-  if (next?.Id) {
-    setStoredBasketId(next.Id)
-  }
-}
-
-async function loadBasket(basketId?: string | number) {
-  const id = basketId ?? getStoredBasketId()
-  if (!id) return null
-
+// The BFF answers null when this browser has no basket: none yet, or one that
+// has become an order.
+async function loadBasket() {
   isLoading.value = true
   error.value = null
   try {
-    const response = await api.getBasket(id)
-    setBasket(response.data)
-    return response.data
+    const response = await api.getBasket()
+    basket.value = response.data ?? null
+    return basket.value
   } catch (err: any) {
     error.value = err?.message ?? 'Failed to load basket'
     return null
@@ -80,7 +60,7 @@ async function createBasket(initialItems?: BasketItem[]) {
   error.value = null
   try {
     const response = await api.createBasket(initialItems?.length ? { items: initialItems } : {})
-    setBasket(response.data)
+    basket.value = response.data
     return response.data
   } catch (err: any) {
     error.value = err?.message ?? 'Failed to create basket'
@@ -115,33 +95,41 @@ function buildItemPayload(item: BasketItem) {
  * is not.
  */
 async function reconcileAfterFailure() {
-  const id = basket.value?.Id ?? getStoredBasketId()
-  if (!id) return
   try {
-    const response = await api.getBasket(id)
-    setBasket(response.data)
+    const response = await api.getBasket()
+    basket.value = response.data ?? null
   } catch {
     // Leave the last known basket in place; the error from the mutation stands.
   }
 }
 
+// The first item creates the basket: CreateBasket takes its rows along.
+async function addToNewBasket(item: BasketItem) {
+  const created = await createBasket([buildItemPayload(item)])
+  if (created) isDrawerOpen.value = true
+  return created
+}
+
 async function addItem(item: BasketItem) {
   if (!item?.PartNo) return null
 
-  if (!basket.value?.Id) {
-    const created = await createBasket([buildItemPayload(item)])
-    if (created) isDrawerOpen.value = true
-    return created
-  }
+  if (!basket.value?.Id) return addToNewBasket(item)
 
   isLoading.value = true
   error.value = null
   try {
-    const response = await api.addBasketItem(basket.value.Id, buildItemPayload(item))
-    setBasket(response.data)
+    const response = await api.addBasketItem(buildItemPayload(item))
+    basket.value = response.data
     isDrawerOpen.value = true
     return response.data
   } catch (err: any) {
+    // 404 is the BFF saying this browser has no basket, while the page still
+    // showed one: the cookie ran out, or the BFF restarted without a
+    // BASKET_COOKIE_SECRET. The item goes into a new basket instead.
+    if (err?.response?.status === 404) {
+      basket.value = null
+      return await addToNewBasket(item)
+    }
     error.value = err?.message ?? 'Failed to add item'
     await reconcileAfterFailure()
     return null
@@ -161,11 +149,10 @@ async function updateItemQuantity(item: BasketItem, quantity: number) {
     // PartNo goes along with the new quantity: Norce rejects an update without
     // it, although the row is the one the Id names.
     const response = await api.updateBasketItem(
-      basket.value.Id,
       item.Id,
       buildItemPayload({ ...item, Quantity: nextQuantity })
     )
-    setBasket(response.data)
+    basket.value = response.data
     return response.data
   } catch (err: any) {
     error.value = err?.message ?? 'Failed to update item'
@@ -183,8 +170,8 @@ async function removeItem(item: BasketItem) {
   error.value = null
 
   try {
-    const response = await api.deleteBasketItem(basket.value.Id, item.LineNo)
-    setBasket(response.data)
+    const response = await api.deleteBasketItem(item.LineNo)
+    basket.value = response.data
     return response.data
   } catch (err: any) {
     error.value = err?.message ?? 'Failed to remove item'
@@ -207,7 +194,7 @@ function toggleDrawer() {
   isDrawerOpen.value = !isDrawerOpen.value
 }
 
-async function initFromStorage() {
+async function restoreBasket() {
   if (isInitialized) return
   isInitialized = true
   await loadBasket()
@@ -222,16 +209,20 @@ async function initFromStorage() {
 // startup, and App.vue restores the basket in that culture anyway.
 watch(useCulture().culture, (newCulture, oldCulture) => {
   if (!oldCulture) return
-  serialize(() => {
-    // Resolved inside the queued call, not when the watch fires. Capturing it
-    // early meant holding an id that could be obsolete by the time the queue got
-    // here — a failed restore followed by an add creates a different basket, and
-    // reloading the captured one would put the old basket back and lose the row
-    // that was just added. Falling back to the stored id covers the other case,
-    // where a restore is still pending and basket.value is null.
-    const id = basket.value?.Id ?? getStoredBasketId()
-    return id ? loadBasket(id) : Promise.resolve(null)
-  })
+  // Queued like every other basket call, and it names no basket: the BFF reads
+  // the one this browser has when the call gets there, so a basket created by
+  // an add that was queued ahead of it is the one that comes back.
+  serialize(loadBasket)
+})
+
+// Another tab of the storefront shares the cookie, so it can start a new basket
+// while this one still shows the old - and a remove here would then be sent
+// with a line number from the old basket and land on the new. Reading the
+// basket again when this tab comes back into view keeps the rows on screen
+// those of the basket the BFF will act on. Two windows side by side are not
+// covered: see "What the sample simplifies" in the README.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') serialize(loadBasket)
 })
 
 // Norce basket rows are not all products: Type 1 is a product row, anything
@@ -292,47 +283,23 @@ const subtotalIncVat = computed(
 )
 
 /**
- * Empties the basket in Norce, then drops the local reference.
+ * Starts over: the BFF forgets the basket, and the next add creates a new one
+ * with CreateBasket.
  *
- * Clearing only localStorage would leave a live basket behind in Norce with
- * every row still on it - the customer would come back to a "cleared" cart that
- * is still full on the server.
+ * The rows are not deleted. Emptying a basket row by row to get an empty one is
+ * the wrong tool: a call per row, any of which can fail halfway, and no way to
+ * do it at all once the basket has become an order. The old basket stays in
+ * Norce as it was.
  */
-async function clearBasket() {
-  const current = basket.value
-
-  if (!current?.Id || !current.Items?.length) {
-    basket.value = null
-    setStoredBasketId(null)
-    return
-  }
-
+async function startNewBasket() {
   isLoading.value = true
   error.value = null
 
   try {
-    // Delete the product rows one by one, in any order: a row keeps its LineNo
-    // when another is removed. Fee rows are left to Norce, which removes them
-    // itself.
-    const lineNos = current.Items
-      .filter(isProductRow)
-      .map((item) => item.LineNo)
-      .filter((lineNo): lineNo is number => typeof lineNo === 'number')
-
-    for (const lineNo of lineNos) {
-      await api.deleteBasketItem(current.Id, lineNo)
-    }
-    // Only once every row is gone. Dropping the reference in `finally` meant a
-    // failed delete left a full basket on the server that nothing could reach
-    // again - the customer saw an empty cart and Norce still had the order.
+    await api.forgetBasket()
     basket.value = null
-    setStoredBasketId(null)
   } catch (err: any) {
-    const failure = err?.message ?? 'Failed to clear basket'
-    // Reload first, then record the failure: loadBasket clears `error` on entry,
-    // so setting it before the reload would wipe the reason the reload happened.
-    await loadBasket(current.Id)
-    error.value = failure
+    error.value = err?.message ?? 'Failed to start a new basket'
   } finally {
     isLoading.value = false
   }
@@ -352,8 +319,8 @@ export function useBasket() {
     resolveUnitPrice,
     // Serialized at the boundary, not inside: addItem calls createBasket when the
     // basket does not exist yet, and wrapping both would deadlock on itself.
-    clearBasket: () => serialize(clearBasket),
-    loadBasket: (basketId?: string | number) => serialize(() => loadBasket(basketId)),
+    startNewBasket: () => serialize(startNewBasket),
+    loadBasket: () => serialize(loadBasket),
     createBasket: (initialItems?: BasketItem[]) => serialize(() => createBasket(initialItems)),
     addItem: (item: BasketItem) => serialize(() => addItem(item)),
     updateItemQuantity: (item: BasketItem, quantity: number) =>
@@ -365,6 +332,6 @@ export function useBasket() {
     // Queued like the mutations. Un-awaiting it in App.vue let an add start
     // while the restore was still in flight: the add saw no basket, created a
     // second one, and whichever response landed last overwrote the other.
-    initFromStorage: () => serialize(initFromStorage),
+    restoreBasket: () => serialize(restoreBasket),
   }
 }
