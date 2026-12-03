@@ -21,11 +21,17 @@
         {{ $t('checkout.empty') }}
       </div>
       <div v-else class="checkout-items">
-        <!-- Product rows only; fee rows are listed with the totals below. -->
+        <!-- The rows the shopper chose, with a package's contents under it; fee
+             rows are listed with the totals below. -->
         <div v-for="item in productItems" :key="item.LineNo ?? item.Id" class="checkout-item">
           <div>
             <div class="checkout-item-name">{{ decodeEntities(item.Name) || item.PartNo }}</div>
             <div class="checkout-item-meta">{{ item.PartNo }}</div>
+            <ul v-if="childrenOf(basket?.Items ?? [], item).length" class="checkout-item-children">
+              <li v-for="child in childrenOf(basket?.Items ?? [], item)" :key="child.LineNo ?? child.Id">
+                {{ child.Quantity }} &times; {{ decodeEntities(child.Name) || child.PartNo }}
+              </li>
+            </ul>
           </div>
           <div class="checkout-item-qty">x{{ item.Quantity }}</div>
           <!-- Inc VAT, like the cart drawer; ex VAT only as a subtotal below. -->
@@ -220,6 +226,7 @@ import api from '@/services/api'
 import { useBasket } from '@/composables/useBasket'
 import { useCulture } from '@/composables/useCulture'
 import { formatMoney, decodeEntities } from '@/composables/useHelpers'
+import { childrenOf } from '@/lib/basketRows'
 
 type PaymentMethod = { identifier: string }
 
