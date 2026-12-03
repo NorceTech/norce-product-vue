@@ -152,8 +152,9 @@ rule.** A row's `Type` is its product's SKU type, not a kind of row, so a servic
 package is chosen like any article (PEX-905). Fee rows are the types Norce's `Basket.CreateSummary`
 sums as freight and fees: 3, 9 and 35. A row with a `ParentLineNo` belongs to that row, a package's
 contents or a product a promotion added: it is shown under it and not counted. A package's contents
-come back `IsEditable` true, so `IsEditable` alone does not tell. Quantity and remove are offered only on a row
-the shopper chose that says `IsEditable`. The drawer, the badge and checkout read the same functions.
+come back `IsEditable` true, so `IsEditable` alone does not tell. Quantity and remove are offered
+only on a row the shopper chose that says `IsEditable`. The drawer and the badge read the same
+functions, and so does checkout on `main`.
 
 A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
 in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
