@@ -348,30 +348,68 @@ async function sendNcoData(method, url, data) {
     }
 }
 
-// Only PartNo and Quantity are accepted from the browser. Price, PriceIncVat
-// and PriceListId must never travel client -> BFF -> Norce: the price list
-// decides the price, server side. Forwarding a client-supplied price to
-// InsertBasketItem is a price manipulation hole, and the wrong pattern to copy
-// into a real storefront.
+// Only PartNo and Quantity are accepted from the browser, for a new row and for
+// a changed one. Norce reads much more from a basket item when it is sent:
+// Price with IsPriceManual sets the row's price, and PriceListId with
+// PriceListLocked ties the row to a price list. Forwarding the request body
+// would hand both to the browser, which is a price manipulation hole and the
+// wrong pattern to copy into a real storefront.
+//
+// It never throws, whatever the body holds, and the routes call it before
+// their try for that reason. A PartNo or a Quantity is text or a number here;
+// anything else is refused, not converted. JSON can carry an object that
+// String() and Number() throw on - {"PartNo": {"toString": 1}} is one - and
+// that throw used to stop the BFF.
 function toBasketItem(raw) {
-    if (!raw || !raw.PartNo) return null;
+    const isTextOrNumber = (value) => typeof value === 'string' || typeof value === 'number';
 
-    const quantity = Number(raw.Quantity);
+    if (!isTextOrNumber(raw?.PartNo) || !raw.PartNo) return null;
+
+    const quantity = isTextOrNumber(raw.Quantity) ? Number(raw.Quantity) : NaN;
     return {
         PartNo: String(raw.PartNo),
         Quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1
     };
 }
 
-function buildContextParams(source) {
-    const cultureCode = source.cultureCode || source.culture;
-    const params = new URLSearchParams({
+// The query every basket call sends to Norce. The culture is the only part of
+// it that comes from the request, from the query string as for the product
+// calls; `extra` is what the route adds itself, the ids from its path among
+// them. Those go through URLSearchParams too, which encodes them: Express
+// decodes a route parameter, so a basket id sent as `5%26pricelistSeed%3D22`
+// and written straight into the address would add a parameter of its own.
+//
+// pricelistSeed and currencyId are left out on purpose. Norce prices the basket
+// again on every call, by that call's pricelistSeed, and takes any of the
+// client's price lists in it, not only the application's. Forwarded from the
+// browser, it let a shopper add a member or contract price list to the request
+// and get that list's prices in the basket. Without the parameter Norce uses
+// the application's price lists, together with those of the customer and
+// company on the basket. A storefront that does need a seed decides it here,
+// on the server, from who is logged in.
+function basketParams(req, extra = {}) {
+    const { culture } = req.query;
+    return new URLSearchParams({
         format: 'json',
-        ...(source.pricelistSeed && { pricelistSeed: source.pricelistSeed }),
-        ...(source.currencyId && { currencyId: source.currencyId }),
-        ...(cultureCode && { cultureCode })
-    });
-    return params.toString();
+        ...(culture && { cultureCode: culture }),
+        ...extra
+    }).toString();
+}
+
+// CreateBasket and InsertBasketItem record who made the row: createdBy is an
+// account id in Norce. This storefront has no logged-in users, so the BFF
+// states one account for every shopper. Like the rest of the basket's context
+// it is never read from the request.
+const basketCreatedBy = 1;
+
+// Answers a basket call that failed. A live call has already logged what Norce
+// said, in sendData; a throw from mockBasket.js has been logged nowhere, so it
+// is logged here. The routes below catch in both modes for the same reason:
+// they are async, and an error that escapes an async route stops the whole
+// BFF in Express 4 instead of failing the one request.
+function basketFailed(res, message, error) {
+    if (useMockData) console.error(`[MOCK BASKET] ${message}:`, error?.message ?? error);
+    res.status(500).json({ error: message });
 }
 
 // The product page's Norce calls, one function per call. Each owns its
@@ -759,52 +797,30 @@ function basketWithoutCosts(basket) {
 
 // Norce Shopping Service — get basket by ID
 app.get('/api/basket/:basketId', async (req, res) => {
-    if (useMockData) {
-        res.json(mockBasket.get());
-        return;
-    }
-
-    const { basketId } = req.params;
-    const queryParams = buildContextParams(req.query);
-    const url = `${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${queryParams}&id=${basketId}`;
-
     try {
+        if (useMockData) {
+            res.json(mockBasket.get());
+            return;
+        }
+
+        const queryParams = basketParams(req, { id: req.params.basketId });
+        const url = `${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${queryParams}`;
+
         const basketData = await fetchDataNoCache(url);
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch basket' });
+        basketFailed(res, 'Failed to fetch basket', error);
     }
 });
 
 // Norce Shopping Service - create a new basket
 app.post('/api/basket', async (req, res) => {
-    // One shape for both modes. Mock read items/Items while live also accepted
-    // basket.Items, so the same request created different baskets depending on
-    // the mode - the exact divergence this card is about.
+    // One shape and one normalisation for both modes. Mock read items/Items
+    // while live also accepted basket.Items, and only live went through
+    // toBasketItem - so the same request created different baskets depending
+    // on the mode, and a fixture that behaves differently from the real thing
+    // teaches the wrong lesson.
     const seedItems = req.body?.basket?.Items ?? req.body?.Items ?? req.body?.items;
-
-    if (useMockData) {
-        // Through toBasketItem, exactly as the live path below. Skipping it let
-        // mock mode accept a negative or absurd quantity that live mode would
-        // have normalised to 1 — and a fixture that behaves differently from the
-        // real thing teaches the wrong lesson.
-        const items = (Array.isArray(seedItems) ? seedItems : []).map(toBasketItem).filter(Boolean);
-        res.json(mockBasket.create(items));
-        return;
-    }
-
-    const body = req.body || {};
-    const queryParams = new URLSearchParams({
-        format: 'json',
-        ipAddress: body.ipAddress || req.ip || '127.0.0.1',
-        createdBy: body.createdBy || 1,
-        ...(body.pricelistSeed && { pricelistSeed: body.pricelistSeed }),
-        ...(body.currencyId && { currencyId: body.currencyId }),
-        ...(body.cultureCode && { cultureCode: body.cultureCode }),
-        ...(body.culture && { cultureCode: body.culture })
-    }).toString();
-
-    const url = `${apiConfig.api_base}${apiConfig.shopping_service}/CreateBasket?${queryParams}`;
     const basketBody = {
         Items: (Array.isArray(seedItems) ? seedItems : []).map(toBasketItem).filter(Boolean)
     };
@@ -817,39 +833,30 @@ app.post('/api/basket', async (req, res) => {
     }
 
     try {
+        if (useMockData) {
+            res.json(mockBasket.create(basketBody.Items));
+            return;
+        }
+
+        // ipAddress is the shopper's address as Express sees it. Behind a proxy
+        // that is the proxy's own, until Express is told to trust it (the
+        // `trust proxy` setting).
+        const queryParams = basketParams(req, {
+            ipAddress: req.ip || '127.0.0.1',
+            createdBy: basketCreatedBy
+        });
+        const url = `${apiConfig.api_base}${apiConfig.shopping_service}/CreateBasket?${queryParams}`;
+
         const basketData = await sendData('post', url, basketBody);
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
-        res.status(500).json({ error: 'Failed to create basket' });
+        basketFailed(res, 'Failed to create basket', error);
     }
 });
 
 // Norce Shopping Service - add item to basket
 app.post('/api/basket/:basketId/items', async (req, res) => {
-    if (useMockData) {
-        const item = toBasketItem(req.body);
-        if (!item) {
-            res.status(400).json({ error: 'PartNo is required' });
-            return;
-        }
-        res.json(mockBasket.insertItem(item.PartNo, item.Quantity));
-        return;
-    }
-
-    const { basketId } = req.params;
-    const body = req.body || {};
-    const queryParams = new URLSearchParams({
-        format: 'json',
-        basketId,
-        createdBy: body.createdBy || 1,
-        ...(body.pricelistSeed && { pricelistSeed: body.pricelistSeed }),
-        ...(body.currencyId && { currencyId: body.currencyId }),
-        ...(body.cultureCode && { cultureCode: body.cultureCode }),
-        ...(body.culture && { cultureCode: body.culture })
-    }).toString();
-
-    const url = `${apiConfig.api_base}${apiConfig.shopping_service}/InsertBasketItem?${queryParams}`;
-    const itemBody = toBasketItem(body.item ?? body);
+    const itemBody = toBasketItem(req.body?.item ?? req.body);
 
     if (!itemBody) {
         res.status(400).json({ error: 'PartNo is required' });
@@ -857,73 +864,74 @@ app.post('/api/basket/:basketId/items', async (req, res) => {
     }
 
     try {
+        if (useMockData) {
+            res.json(mockBasket.insertItem(itemBody.PartNo, itemBody.Quantity));
+            return;
+        }
+
+        const queryParams = basketParams(req, {
+            basketId: req.params.basketId,
+            createdBy: basketCreatedBy
+        });
+        const url = `${apiConfig.api_base}${apiConfig.shopping_service}/InsertBasketItem?${queryParams}`;
+
         const basketData = await sendData('post', url, itemBody);
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
-        res.status(500).json({ error: 'Failed to insert basket item' });
+        basketFailed(res, 'Failed to insert basket item', error);
     }
 });
 
 // Norce Shopping Service - update basket item quantity
 app.put('/api/basket/:basketId/items/:itemId', async (req, res) => {
     const { basketId, itemId } = req.params;
-    const body = req.body || {};
 
-    // The same request shape and the same normalisation in both modes. Read the
-    // nested form too, and fall back to 1 rather than storing Infinity — which
-    // serialises as null and makes the row unreadable.
-    const source = body.item ?? body;
-    const rawQuantity = Number(source?.Quantity);
-    const quantity = Number.isFinite(rawQuantity) && rawQuantity > 0 ? rawQuantity : 1;
+    // The row is the one the route names, never one named in the body:
+    // honouring a body Id let PUT /items/10 with {"Id": 11} update row 11.
+    // PartNo has to come along all the same. Norce finds the row by its Id and
+    // does not move it to another article, but it answers 500 "Basket item
+    // must have PartNo." when the item has none. The quantity is normalised in
+    // toBasketItem, in both modes: 1 rather than Infinity, which serialises as
+    // null and makes the row unreadable.
+    const item = toBasketItem(req.body?.item ?? req.body);
 
-    if (useMockData) {
-        res.json(mockBasket.updateItem(itemId, quantity));
+    if (!item) {
+        res.status(400).json({ error: 'PartNo is required' });
         return;
     }
 
-    const queryParams = new URLSearchParams({
-        format: 'json',
-        basketId,
-        ...(body.pricelistSeed && { pricelistSeed: body.pricelistSeed }),
-        ...(body.currencyId && { currencyId: body.currencyId }),
-        ...(body.cultureCode && { cultureCode: body.cultureCode }),
-        ...(body.culture && { cultureCode: body.culture })
-    }).toString();
-
-    const url = `${apiConfig.api_base}${apiConfig.shopping_service}/UpdateBasketItem?${queryParams}`;
-    // Quantity is the only thing an update may change, and the Id comes from the
-    // route — never from the body. Honouring a body Id let PUT /items/10 with
-    // {"Id": 11} update row 11, which is the route contract saying one thing and
-    // the code doing another.
-    const itemBody = {
-        Id: Number(itemId),
-        Quantity: quantity
-    };
-
     try {
-        const basketData = await sendData('post', url, itemBody);
+        if (useMockData) {
+            res.json(mockBasket.updateItem(itemId, item.Quantity));
+            return;
+        }
+
+        const queryParams = basketParams(req, { basketId });
+        const url = `${apiConfig.api_base}${apiConfig.shopping_service}/UpdateBasketItem?${queryParams}`;
+
+        const basketData = await sendData('post', url, { Id: Number(itemId), ...item });
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
-        res.status(500).json({ error: 'Failed to update basket item' });
+        basketFailed(res, 'Failed to update basket item', error);
     }
 });
 
 // Norce Shopping Service - remove item from basket
 app.delete('/api/basket/:basketId/items/:lineNo', async (req, res) => {
-    if (useMockData) {
-        res.json(mockBasket.deleteItem(req.params.lineNo));
-        return;
-    }
-
-    const { basketId, lineNo } = req.params;
-    const queryParams = buildContextParams(req.query);
-    const url = `${apiConfig.api_base}${apiConfig.shopping_service}/DeleteBasketItem?${queryParams}&basketId=${basketId}&lineNo=${lineNo}`;
-
     try {
+        if (useMockData) {
+            res.json(mockBasket.deleteItem(req.params.lineNo));
+            return;
+        }
+
+        const { basketId, lineNo } = req.params;
+        const queryParams = basketParams(req, { basketId, lineNo });
+        const url = `${apiConfig.api_base}${apiConfig.shopping_service}/DeleteBasketItem?${queryParams}`;
+
         const basketData = await sendData('post', url, null);
         res.json(basketWithoutCosts(basketData));
     } catch (error) {
-        res.status(500).json({ error: 'Failed to delete basket item' });
+        basketFailed(res, 'Failed to delete basket item', error);
     }
 });
 
@@ -979,9 +987,10 @@ app.post('/api/checkout/initiate', async (req, res) => {
     try {
         // The order's currency is the basket's own, as Norce has it. Sent
         // without one, the adapter would price the order in the application's
-        // default currency instead.
-        const basketParams = new URLSearchParams({ format: 'json', id: String(basketId) }).toString();
-        const basket = await fetchDataNoCache(`${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${basketParams}`);
+        // default currency instead. The basket is read through basketParams,
+        // like every other basket call, so that its context has one source.
+        const queryParams = basketParams(req, { id: basketId });
+        const basket = await fetchDataNoCache(`${apiConfig.api_base}${apiConfig.shopping_service}/GetBasket?${queryParams}`);
         if (!basket?.Id) {
             res.status(404).json({ error: 'Basket not found' });
             return;
