@@ -1,6 +1,7 @@
 import { ref, computed, watch } from 'vue'
 import api from '@/services/api'
 import { useCulture } from '@/composables/useCulture'
+import { isFeeRow, isShopperRow, shopperQuantity } from '@/lib/basketRows'
 import type { Basket, BasketItem } from '@/types'
 
 // Which basket is the shopper's is not kept here. The BFF keeps the basket id in
@@ -225,26 +226,23 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') serialize(loadBasket)
 })
 
-// Norce basket rows are not all products: Type 1 is a product row, anything
-// else is a fee row (freight, invoice fee) that Norce maintains itself. Rows
-// without a Type are treated as products so older payloads still work.
-const PRODUCT_ROW_TYPE = 1
+// Not every basket row is something the shopper picked, and Type does not say
+// which: it is the product's SKU type. The rules are in lib/basketRows.ts.
 
-function isProductRow(item: BasketItem) {
-  return item?.Type === undefined || item.Type === PRODUCT_ROW_TYPE
-}
+/**
+ * The rows the shopper put in the basket: products, but also services,
+ * downloads and packages. Whether a row can be changed is canChange(), not
+ * being in this list; a package's contents are under it, from childrenOf().
+ */
+const productItems = computed(() => basket.value?.Items?.filter(isShopperRow) ?? [])
 
-/** Editable rows - the things the customer actually put in the basket. */
-const productItems = computed(() => basket.value?.Items?.filter(isProductRow) ?? [])
+/** Freight and fees, which Norce adds and removes itself. Shown, never changed. */
+const feeItems = computed(() => basket.value?.Items?.filter(isFeeRow) ?? [])
 
-/** Read-only rows: freight and other fees. Shown, but not editable. */
-const feeItems = computed(() => basket.value?.Items?.filter((item) => !isProductRow(item)) ?? [])
-
-// Count products only. Counting every row makes the cart badge say 2 when the
-// customer added one article and Norce added a freight row.
-const itemCount = computed(() =>
-  productItems.value.reduce((sum, item) => sum + (item?.Quantity ?? 0), 0)
-)
+// The rows the shopper chose. Counting every row makes the cart badge say 2 when
+// the customer added one article and Norce added a freight row, and 4 for one
+// package of three pieces.
+const itemCount = computed(() => shopperQuantity(basket.value?.Items ?? []))
 
 /**
  * Unit price for a basket row.
@@ -264,9 +262,9 @@ function resolveUnitPrice(item: BasketItem, includeVat = false) {
   return typeof original === 'number' ? original : 0
 }
 
-// Fall back to summing rows only if Summary is missing. Product rows only, to
-// match Summary.Items - the drawer lists each fee on its own line, so counting
-// fees here would show them twice.
+// Fall back to summing rows only if Summary is missing. The shopper's rows only,
+// to match Summary.Items - the drawer lists each fee on its own line, so counting
+// fees here would show them twice, and a package's price is on its own row.
 function sumProductRows(includeVat: boolean) {
   return productItems.value.reduce(
     (sum, item) => sum + resolveUnitPrice(item, includeVat) * (item?.Quantity ?? 0),

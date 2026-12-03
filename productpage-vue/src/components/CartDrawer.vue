@@ -8,15 +8,25 @@
           <button class="cart-close" @click="closeDrawer" aria-label="Close cart drawer">&times;</button>
         </header>
 
-        <!-- Product rows only. Fee rows (freight etc.) are shown read-only below. -->
+        <!-- The rows the shopper chose. Fee rows (freight etc.) are shown
+             read-only below; a package's contents under the package. -->
         <section v-if="productItems.length" class="cart-items">
           <article v-for="item in productItems" :key="item.LineNo ?? item.Id" class="cart-item">
             <div class="cart-item-main">
               <div class="cart-item-title">{{ decodeEntities(item.Name) || item.PartNo }}</div>
               <div class="cart-item-meta">{{ item.PartNo }}</div>
             </div>
+            <!-- Removing the package removes these with it: Norce deletes the
+                 rows whose ParentLineNo is the deleted line. -->
+            <ul v-if="childrenOf(basket?.Items ?? [], item).length" class="cart-item-children">
+              <li v-for="child in childrenOf(basket?.Items ?? [], item)" :key="child.LineNo ?? child.Id">
+                {{ child.Quantity }} &times; {{ decodeEntities(child.Name) || child.PartNo }}
+              </li>
+            </ul>
             <div class="cart-item-controls">
+              <!-- Controls only where Norce says the row can be changed. -->
               <input
+                v-if="canChange(item)"
                 class="cart-qty"
                 type="number"
                 min="1"
@@ -25,14 +35,16 @@
                 :disabled="isLoading"
                 @change="onQuantityChange(item, $event)"
               />
+              <span v-else class="cart-qty-fixed">{{ item.Quantity }}</span>
               <!-- Inc VAT, like the product list and product page. The ex VAT
                    amount is only shown as a subtotal below. -->
               <div class="cart-item-price">
                 {{ formatCurrency(resolveUnitPrice(item, true)) }}
               </div>
-              <button class="cart-remove" :disabled="isLoading" @click="removeItem(item)">
+              <button v-if="canChange(item)" class="cart-remove" :disabled="isLoading" @click="removeItem(item)">
                 {{ $t('cart.remove') }}
               </button>
+              <span v-else></span>
             </div>
           </article>
         </section>
@@ -73,6 +85,7 @@ import { ref, watch, nextTick, onUnmounted } from 'vue'
 import { useBasket } from '@/composables/useBasket'
 import { useCulture } from '@/composables/useCulture'
 import { formatMoney, decodeEntities } from '@/composables/useHelpers'
+import { canChange, childrenOf } from '@/lib/basketRows'
 import type { BasketItem } from '@/types'
 
 const {

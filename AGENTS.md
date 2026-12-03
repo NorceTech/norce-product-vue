@@ -147,6 +147,15 @@ from the insert route as "no basket" and creates one with the item.
 answers 500 "Basket item must have PartNo." without one, so the update route sends both through
 `toBasketItem()` and answers 400 when `PartNo` is missing, in mock mode too.
 
+**Which basket rows the shopper chose is decided in `src/lib/basketRows.ts`, with a unit test per
+rule.** A row's `Type` is its product's SKU type, not a kind of row, so a service, a download or a
+package is chosen like any article (PEX-905). Fee rows are the types Norce's `Basket.CreateSummary`
+sums as freight and fees: 3, 9 and 35. A row with a `ParentLineNo` belongs to that row, a package's
+contents or a product a promotion added: it is shown under it and not counted. A package's contents
+come back `IsEditable` true, so `IsEditable` alone does not tell. Quantity and remove are offered
+only on a row the shopper chose that says `IsEditable`. The drawer and the badge read the same
+functions, and so does checkout on `main`.
+
 A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
 in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
 request; a throw from `mockBasket.js` used to do exactly that. `toBasketItem()` runs before the
