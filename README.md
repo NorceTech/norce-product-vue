@@ -356,7 +356,9 @@ there is no `bff/.env` (see [Configuration](#configuration)).
   recalculated, and the response mirrors the Shopping Service format — including
   two things worth noticing: basket rows return `Price: 0` (the charged price is
   `PriceDisplay` / `PriceDisplayIncVat`), and the basket contains a freight
-  **fee row** (`Type: 3`) alongside the product rows (`Type: 1`).
+  **fee row** alongside the rows the shopper added. `Type` on a row is its
+  product's SKU type, not a kind of row: `src/lib/basketRows.ts` decides which
+  rows are which.
 - **The NCO checkout steps** are served from the `checkout-*.json` fixtures.
   They return canned responses, so the payment flow can be walked through, but
   no order is created. Exercising NCO for real needs live credentials.
