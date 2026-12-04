@@ -109,6 +109,14 @@ the rules in that file's header, and change a rule there and in its test, never 
 candidates in the page: every ranking tried on PEX-884 left some variant unreachable or moved a
 chip the shopper had not clicked.
 
+The product list routes, `/api/products` and `/api/productfilters`, build their query in
+`listParams()`: the culture, `filter` and `searchString` from the browser, by name, and the rest from
+the BFF. They used to pass the whole query string on, so `pricelistSeed=22` in the address listed a
+member price list's prices and price facet (PEX-915). One of the three given twice or as an object
+(`filter[a]=1`) gets 400, in mock mode too: dropped instead, the filter would vanish and the whole
+category would be listed. The query is the cache key as well, so a parameter that is not passed on
+cannot add a cache entry either.
+
 The basket endpoints take only `PartNo` and `Quantity` from the browser — see `toBasketItem()`.
 Forwarding a client-supplied price to `InsertBasketItem` is a price manipulation hole, and the wrong
 pattern to copy into a real storefront. `CreateBasket` defaults `PaymentMethodId` and
