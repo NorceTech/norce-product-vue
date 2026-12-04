@@ -1103,6 +1103,31 @@ function ncoNotConfigured(res) {
     return true;
 }
 
+// The order and payment ids in a checkout route's path, ready to be written
+// into an NCO address - or null, after answering 400.
+//
+// Express decodes a route parameter, so an id sent as `a%2F..%2Fx` arrives as
+// `a/../x`, and written into the address as it is, it would send the call to
+// another path on the NCO host, with the merchant's NCO token on it. So every
+// id is encoded as one path segment. Encoding is not enough for `.` and `..`:
+// they are left as they are and still read as "this" and "the parent" path,
+// so those are refused. NCO does not document the shape of its ids beyond
+// that (orders look like `optMiTyP`), so nothing stricter is guessed here.
+//
+// Checked in both modes, so that the fixtures do not accept a request the real
+// route refuses.
+function ncoIdsFrom(req, res) {
+    const ids = {};
+    for (const [name, value] of Object.entries(req.params)) {
+        if (!value || value === '.' || value === '..') {
+            res.status(400).json({ error: `Invalid ${name}` });
+            return null;
+        }
+        ids[name] = encodeURIComponent(value);
+    }
+    return ids;
+}
+
 // NCO - initiate a checkout order from the shopper's basket
 //
 // The BFF builds the order request itself. The browser sends nothing but the
@@ -1158,6 +1183,9 @@ app.post('/api/checkout/initiate', async (req, res) => {
 
 // NCO Non-PSP adapter - create a payment (skips external payment provider)
 app.post('/api/checkout/nonpsp/orders/:orderId/payments', async (req, res) => {
+    const ids = ncoIdsFrom(req, res);
+    if (!ids) return;
+
     if (useMockData) {
         const data = readJson('checkout-payment.json', res);
         if (data) {
@@ -1167,7 +1195,7 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments', async (req, res) => {
     }
     if (ncoNotConfigured(res)) return;
 
-    const { orderId } = req.params;
+    const { orderId } = ids;
     const url = `${apiConfig.nco_base}${apiConfig.nco_nonpsp_adapter}/api/checkout/v1/orders/${orderId}/payments`;
 
     try {
@@ -1180,6 +1208,9 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments', async (req, res) => {
 
 // NCO Non-PSP adapter - update payment details
 app.put('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId', async (req, res) => {
+    const ids = ncoIdsFrom(req, res);
+    if (!ids) return;
+
     if (useMockData) {
         const data = readJson('checkout-payment.json', res);
         if (data) {
@@ -1189,7 +1220,7 @@ app.put('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId', async (req, 
     }
     if (ncoNotConfigured(res)) return;
 
-    const { orderId, paymentId } = req.params;
+    const { orderId, paymentId } = ids;
     const url = `${apiConfig.nco_base}${apiConfig.nco_nonpsp_adapter}/api/checkout/v1/orders/${orderId}/payments/${paymentId}`;
 
     try {
@@ -1211,6 +1242,9 @@ app.put('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId', async (req, 
 // from another site brings none, since the cookie is sameSite 'lax', so it
 // cannot use this route to reset a shopper's basket.
 app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', async (req, res) => {
+    const ids = ncoIdsFrom(req, res);
+    if (!ids) return;
+
     const hasBasket = Boolean(basketIdFrom(req));
 
     if (useMockData) {
@@ -1223,7 +1257,7 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', as
     }
     if (ncoNotConfigured(res)) return;
 
-    const { orderId, paymentId } = req.params;
+    const { orderId, paymentId } = ids;
     const url = `${apiConfig.nco_base}${apiConfig.nco_nonpsp_adapter}/api/checkout/v1/orders/${orderId}/payments/${paymentId}/complete`;
 
     try {
@@ -1237,6 +1271,9 @@ app.post('/api/checkout/nonpsp/orders/:orderId/payments/:paymentId/complete', as
 
 // NCO Order API - update billing address on checkout order
 app.put('/api/checkout/orders/:orderId/customer/billing', async (req, res) => {
+    const ids = ncoIdsFrom(req, res);
+    if (!ids) return;
+
     if (useMockData) {
         const data = readJson('checkout-billing.json', res);
         if (data) {
@@ -1246,7 +1283,7 @@ app.put('/api/checkout/orders/:orderId/customer/billing', async (req, res) => {
     }
     if (ncoNotConfigured(res)) return;
 
-    const { orderId } = req.params;
+    const { orderId } = ids;
     const url = `${apiConfig.nco_base}${apiConfig.nco_order_api}/api/v0/checkout/orders/${orderId}/customer/billing`;
 
     try {
@@ -1259,6 +1296,9 @@ app.put('/api/checkout/orders/:orderId/customer/billing', async (req, res) => {
 
 // NCO Order API - update shipping address on checkout order
 app.put('/api/checkout/orders/:orderId/customer/shipping', async (req, res) => {
+    const ids = ncoIdsFrom(req, res);
+    if (!ids) return;
+
     if (useMockData) {
         const data = readJson('checkout-shipping.json', res);
         if (data) {
@@ -1268,7 +1308,7 @@ app.put('/api/checkout/orders/:orderId/customer/shipping', async (req, res) => {
     }
     if (ncoNotConfigured(res)) return;
 
-    const { orderId } = req.params;
+    const { orderId } = ids;
     const url = `${apiConfig.nco_base}${apiConfig.nco_order_api}/api/v0/checkout/orders/${orderId}/customer/shipping`;
 
     try {

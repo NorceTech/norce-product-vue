@@ -207,6 +207,13 @@ routes, so it answers 404 without a basket. `cartReference` and `currency` come 
 choose the price list its order is priced by. The address forms start on `DEMO_COUNTRY` (`SE`, Open
 Demo's market) in `CheckoutView.vue`, marked as a demo default.
 
+**An order or payment id from the path goes into the NCO address through `ncoIdsFrom()`.** Express
+decodes a route parameter, so `a%2F..%2Fx` arrives as `a/../x`, and written in as it is, it sends the
+call, NCO token and all, to another path on the NCO host. `ncoIdsFrom()` encodes each id as one segment
+and answers 400 for `.` and `..`, which encoding leaves as they are and the URL still resolves as dot
+segments. It checks nothing stricter, since NCO does not document its id format. It runs in mock mode
+too, and a new checkout route that takes an id from the path uses it.
+
 **The completion forgets the basket.** When NCO answers the complete call, the BFF clears the basket
 cookie, in mock mode too, but only when the request brought the cookie: a form posted from another site
 brings none (`sameSite: 'lax'`), so it cannot reset the basket. `CheckoutView.vue` then reads the basket
