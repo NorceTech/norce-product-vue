@@ -24,12 +24,17 @@ export interface BasketItem {
   Name?: string
   UniqueName?: string | null
   Quantity: number
+  /** The row this one belongs to: a package, for its contents, or the row a promotion added it for. */
+  ParentLineNo?: number | null
   /**
-   * Row type. 1 = product row. Other types are fee rows (freight, invoice fee)
-   * that Norce maintains itself: they must not get a quantity spinner or a
-   * remove button. Never assume Items only holds what the customer picked.
+   * The SKU type of the row's product (ListSkuTypes), not a kind of row: a
+   * service or a package is something the shopper chose too. Freight (3),
+   * invoice fee (9) and sales tax (35) are rows Norce maintains itself. Never
+   * assume Items only holds what the customer picked - see lib/basketRows.ts.
    */
   Type?: number
+  /** Whether Norce accepts a change to this row. A package's contents say true. */
+  IsEditable?: boolean
   /**
    * Careful: the Shopping Service returns Price: 0 on basket rows. The price
    * that is actually charged is PriceDisplay (ex VAT) / PriceDisplayIncVat

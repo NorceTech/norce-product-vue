@@ -152,6 +152,15 @@ from the insert route as "no basket" and creates one with the item.
 answers 500 "Basket item must have PartNo." without one, so the update route sends both through
 `toBasketItem()` and answers 400 when `PartNo` is missing, in mock mode too.
 
+**Which basket rows the shopper chose is decided in `src/lib/basketRows.ts`, with a unit test per
+rule.** A row's `Type` is its product's SKU type, not a kind of row, so a service, a download or a
+package is chosen like any article (PEX-905). Fee rows are the types Norce's `Basket.CreateSummary`
+sums as freight and fees: 3, 9 and 35. A row with a `ParentLineNo` belongs to that row, a package's
+contents or a product a promotion added: it is shown under it and not counted. A package's contents
+come back `IsEditable` true, so `IsEditable` alone does not tell. Quantity and remove are offered
+only on a row the shopper chose that says `IsEditable`. The drawer and the badge read the same
+functions, and so does checkout on `main`.
+
 A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
 in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
 request; a throw from `mockBasket.js` used to do exactly that. `toBasketItem()` runs before the
@@ -207,7 +216,7 @@ basket with `CreateBasket`.
 - **Pedagogical code** — this is a training demo. Prefer clear, inline code over deep abstraction. Do not paper over an unclear API contract with a long fallback chain: find the right field and write down why.
 - **Never send prices from the client** — basket calls carry `PartNo` and `Quantity` only. The BFF whitelists them in `toBasketItem()`. A browser-supplied price is a price manipulation hole and the wrong pattern for students to copy.
 - **Price fields differ per service** — Product Service returns `Price` (ex VAT) and `PriceIncVat`. On a Shopping Service basket row the charged price is `PriceDisplay` / `PriceDisplayIncVat`, and `PriceOriginal` is the pre-promotion price. `Price` is not a price to show: it is a nullable snapshot taken when the basket is bought, and an open basket in Open Demo answers `0`.
-- **Basket rows are not all products** — `Type: 1` is a product row; other types are fee rows (freight) that Norce maintains. Use `productItems` / `feeItems` from `useBasket`, never raw `basket.Items`, for editable UI.
+- **Basket rows are not all products** — which are is decided in `src/lib/basketRows.ts`, described under the basket endpoints above. Use `productItems` / `feeItems` from `useBasket`, never raw `basket.Items`, for editable UI.
 - **Types are enforced** — `npm run typecheck` (`vue-tsc --noEmit`) must pass; `npm run build` runs it first.
 - **`npm test` in `productpage-vue/`** runs the Vitest unit tests (`src/**/*.test.ts`). Only pure modules have them; there is no component test setup.
 - **Costs never reach the browser** — products and baskets pass through unmapped, except the merchant's costs: `withoutCosts()` drops `CostPurchase` and `CostUnit` from a product and each of its variants, `basketWithoutCosts()` drops `Cost` and `CostUnit` from basket rows. A new route that returns a product or a basket goes through them.

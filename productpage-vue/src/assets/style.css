@@ -507,6 +507,16 @@ h3 {
     font-size: .85rem;
     color: #666
 }
+.cart-item-children {
+    margin: 0;
+    padding-left: 1rem;
+    font-size: .85rem;
+    color: #666
+}
+.cart-qty-fixed {
+    width: 70px;
+    padding: .35rem .5rem
+}
 .cart-item-controls {
     display: grid;
     grid-template-columns: auto 1fr auto;
