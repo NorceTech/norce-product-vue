@@ -613,22 +613,54 @@ app.get('/api/flags', async (req, res) => {
     }
 });
 
+// The query ListProducts2 and ListProductFilters2 are sent, which both list
+// routes build the same way so that the filters always describe the products.
+// Three parameters come from the request's query string: the culture, and the
+// two the listing page sends, `filter` and `searchString`. They are taken by
+// name, and only as text: Express reads `filter[a]=1` as an object and a
+// repeated `filter` as an array. Such a request gets null, and the route
+// answers 400, because dropping the filter instead would list the whole
+// category and look like an answer. Everything else is the BFF's: the category
+// and statuses to list, and the context the prices are taken from.
+//
+// pricelistSeed and currencyId are left out on purpose, as in the basket calls.
+// ListProducts2 prices by the call's pricelistSeed and takes any of the
+// client's price lists in it, not only the application's. Forwarded from the
+// browser, a member or contract price list in the address showed that list's
+// prices in the listing. Without the parameter Norce uses the application's
+// price lists. A storefront that does need a seed decides it here, on the
+// server, from who is logged in, and sends the basket the same one.
+//
+// The query is also the cache key below, so a parameter that is not passed on
+// cannot add a cache entry either.
+function listParams(req) {
+    const { culture, filter, searchString } = req.query;
+    if (![culture, filter, searchString].every(v => v === undefined || typeof v === 'string')) return null;
+
+    return new URLSearchParams({
+        format: 'json',
+        categorySeed: apiConfig.category_seed,       // CATEGORY_SEED - root category to scope the catalogue to
+        statusSeed: '1,3',
+        ...(culture && { cultureCode: culture }),
+        ...(filter && { filter }),
+        ...(searchString && { searchString }),
+    }).toString();
+}
+
+const badListQuery = 'culture, filter and searchString are each given once, as text';
+
 // Norce Product Service — list products with optional filters
 app.get('/api/products', async (req, res) => {
+    // Checked ahead of the mock branch, so a request mock mode answers is one
+    // live mode would answer too.
+    const queryString = listParams(req);
+    if (!queryString) return res.status(400).json({ error: badListQuery });
+
     if (useMockData) {
         const data = readJson('productlist.json', res);
         if (data) res.json(data);
         return;
     }
-
-    const { culture, ...query } = req.query;
-    const queryString = new URLSearchParams({
-        ...query,                                    // Pass through filter params from the frontend
-        format: 'json',
-        categorySeed: apiConfig.category_seed,           // CATEGORY_SEED - root category to scope the catalogue to
-        statusSeed: '1,3',
-        ...(culture && { cultureCode: culture }),
-    }).toString();
 
     const url = `${apiConfig.api_base}${apiConfig.product_service}/ListProducts2?${queryString}`;
     const cacheKey = `products_${queryString}`;
@@ -644,6 +676,9 @@ app.get('/api/products', async (req, res) => {
 
 // Norce Product Service — fetch available filter facets (brand, price range, etc.)
 app.get('/api/productfilters', async (req, res) => {
+    const queryString = listParams(req);
+    if (!queryString) return res.status(400).json({ error: badListQuery });
+
     if (useMockData) {
         const data = readJson('productfilters.json', res);
         if (data) {
@@ -651,15 +686,6 @@ app.get('/api/productfilters', async (req, res) => {
         }
         return;
     }
-
-    const { culture, ...query } = req.query;
-    const queryString = new URLSearchParams({
-        ...query,
-        format: 'json',
-        categorySeed: apiConfig.category_seed,
-        statusSeed: '1,3',
-        ...(culture && { cultureCode: culture }),
-    }).toString();
 
     const url = `${apiConfig.api_base}${apiConfig.product_service}/ListProductFilters2?${queryString}`;
     const cacheKey = `products_filters_${queryString}`;
