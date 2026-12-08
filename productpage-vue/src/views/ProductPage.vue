@@ -28,10 +28,11 @@
                carries that variant's PartNo, not one the chips show. -->
           <p v-if="!choiceOpen" class="text-sm mb-1">{{ $t('productPage.partNumber') }} {{ currentItem?.PartNo }}</p>
 
+          <!-- The BFF sends only the flags that are badges (BADGE_FLAG_GROUPS);
+               the ones this product or variant has are in its FlagIdSeed. -->
           <div class="flag-wrap">
             <span
-                v-for="f in flags.filter(fl => showFlag(fl) &&
-                  currentItem?.FlagIdSeed?.split(',').includes(String(fl.Id)))"
+                v-for="f in flags.filter(fl => currentItem?.FlagIdSeed?.split(',').includes(String(fl.Id)))"
                 :key="f.Id"
                 class="flag-badge">
               {{ f.Name }}
@@ -44,12 +45,12 @@
           </p>
 
           <p class="mb-1" style="font-size:1.75rem;font-weight:700">
-            {{ formatMoney(priceItem?.PriceIncVat, currencyCode, globalCulture) }}
+            {{ formatMoney(priceItem?.PriceIncVat, currency, globalCulture) }}
           </p>
 
           <p class="text-sm mb-2" style="color:#999;font-size:.85rem">
             {{ $t('productPage.includingVAT') }}
-            {{ formatMoney(vatAmount, currencyCode, globalCulture) }}
+            {{ formatMoney(vatAmount, currency, globalCulture) }}
             {{ $t('productPage.vatAmountSuffix') }}
           </p>
 
@@ -208,13 +209,19 @@
             </tbody>
           </table>
         </div>
+      </section>
 
+      <!-- One button per PDF, named by its Description - see documents. A
+           section of its own, so a product without a spec grid keeps them. -->
+      <section v-if="documents.length" class="mt-4">
         <button
-            v-if="specGridFiles.some(f => (f.Code && f.Code.toLowerCase().includes('datasheet')) || (f.Extension && f.Extension.toLowerCase()==='.pdf'))"
-            @click="downloadSpecSheet()"
+            v-for="f in documents" :key="f.Key"
+            type="button"
+            @click="openDocument(f)"
             class="btn btn-outline mt-4"
+            style="margin-right: .5rem"
         >
-          {{ $t('productPage.downloadDataSheet') }}
+          {{ f.Description || $t('productPage.downloadPdf') }}
         </button>
       </section>
       
@@ -242,7 +249,9 @@
                 :id="p.Id"
                 :name="p.Name"
                 :image-key="p.ImageKey"
-                :price="p.Price"
+                :price="p.PriceIncVat"
+                :currency="currency"
+                :locale="globalCulture"
                 :href="p.UniqueName ? { name: 'ProductPage', params: { uniqueName: p.UniqueName } } : undefined"
                 variant="relation"
               />
@@ -263,11 +272,11 @@ import type { Ref } from 'vue'
 import PromoStrip from '@/components/PromoStrip.vue'
 import ProductCard from '@/components/ProductCard.vue'
 
-import {cdnImg, getAlt, parseNorcedate, showFlag, fileUrl, formatMoney, decodeEntities} from '@/composables/useHelpers'
+import {cdnImg, getAlt, parseNorcedate, fileUrl, formatMoney, decodeEntities} from '@/composables/useHelpers'
 
 
 
-import type { Product, Promotion, RelationGroup, Flag } from '@/types'
+import type { Product, Promotion, RelationGroup, Flag, FileItem } from '@/types'
 import {
   NONE, canChoose, canClear, cheapestBuyable, choose, clearSelection, facetRows, isBuyable, isChoiceOpen,
   showsSelector, startSelection, variantInAddress, type Selection,
@@ -373,15 +382,25 @@ onUnmounted(() => {
   document.body.style.overflow = ''
 })
 
+// A file's Type is its format, one of Norce's predefined file types: 1 jpg,
+// 2 gif, 8 png, 3 pdf, 6 embedded (a link, such as a YouTube address), and a
+// few more the browser cannot show, such as tif and eps. The gallery takes the
+// three image formats, the same three Norce itself counts as images. What a
+// file is for - front image, data sheet - is its Id instead, which names a file
+// type the client defines (ListFileTypeIds).
+const IMAGE_TYPES = [1, 2, 8]
+const PDF_TYPE = 3
+const EMBEDDED_TYPE = 6
+
 const pfiles = computed(() => {
-  const v = selectedVariant.value?.Files?.filter(f => f.Type === 1)
+  const v = selectedVariant.value?.Files?.filter(f => IMAGE_TYPES.includes(f.Type))
   if (v && v.length) return v
-  return product.value?.Files?.filter(f => f.Type === 1) ?? []
+  return product.value?.Files?.filter(f => IMAGE_TYPES.includes(f.Type)) ?? []
 })
 
 const video = computed(() =>
-    selectedVariant.value?.Files?.find(f => f.Type === 6)
-    ?? product.value?.Files?.find(f => f.Type === 6)
+    selectedVariant.value?.Files?.find(f => f.Type === EMBEDDED_TYPE)
+    ?? product.value?.Files?.find(f => f.Type === EMBEDDED_TYPE)
     ?? null
 )
 
@@ -413,7 +432,6 @@ const safeFiles = computed(() => {
   list.push(
       ...(pfiles.value || [])
           .filter(Boolean)
-          .map((f: any) => ({...f, Key: f.Key ?? f.ImageKey ?? f.Name}))
           .filter(f => f.Key)
           .sort((a, b) => (a.SortOrder ?? 0) - (b.SortOrder ?? 0))
           .filter(f => f.Key !== mainKey)
@@ -475,25 +493,30 @@ const flatGroups = computed(() =>
     relations.value.map(g => ({ ...g, Products: g.Relations.Items }))
 )
 
-
-
-const specGridFiles = computed(() => currentItem.value?.Files ?? product.value?.Files ?? [])
+// The variant's files, or the product's when it has none of its own - the
+// same fallback as pfiles, on an empty list as well as a missing one.
+const specGridFiles = computed(() =>
+  selectedVariant.value?.Files?.length ? selectedVariant.value.Files : product.value?.Files ?? [])
 
 const specGridGroups = computed(() => {
   const vis = visibleParametrics.value
   const g: { [key: string]: any[] } = {}
   vis.forEach(pm => {
     const key = pm.GroupName || 'Misc'
-    const cleanName = pm.Name?.replace(/^[^–—-]+[–—-]\s*/, '')?.trim();
-    g[key] = (g[key] || []).concat({...pm, Name: cleanName})
+    g[key] = (g[key] || []).concat(pm)
   })
   return Object.entries(g).map(([name, items]) => ({name, items}))
 })
 
-function downloadSpecSheet() {
-  const pdf = specGridFiles.value.find(f => f.Code?.toLowerCase().includes('datasheet'))
-      || specGridFiles.value.find(f => f.Extension?.toLowerCase() === '.pdf')
-  if (pdf) window.open(fileUrl(pdf), '_blank')
+// Every PDF the product has, by its format (Type) rather than by what it is
+// for. Which one is the data sheet and which the manual is the file's Id, a
+// file type the client names, and the name is in ListFileTypeIds - a call this
+// sample does not make. So a document is labelled by its own Description.
+// Without a media host a file has no address (see fileUrl), and no button.
+const documents = computed(() => specGridFiles.value.filter(f => f.Type === PDF_TYPE && fileUrl(f)))
+
+function openDocument(f: FileItem) {
+  window.open(fileUrl(f), '_blank', 'noopener')
 }
 
 // The price shown: the selected variant's, or while none is selected the
@@ -502,7 +525,9 @@ function downloadSpecSheet() {
 const priceItem = computed(() =>
   (choiceOpen.value && cheapestBuyable(variants.value, selection.value.choices)) || currentItem.value)
 
-const currencyCode = computed(() => (priceItem.value as any)?.CurrencyCode || 'SEK')
+// A product has no currency of its own: Norce prices it in the application's
+// default currency, since the BFF names none - see main.js.
+const currency = inject('currency') as Ref<string>
 
 const vatAmount = computed(() => {
   if (!priceItem.value?.PriceIncVat || !priceItem.value?.Price) return null

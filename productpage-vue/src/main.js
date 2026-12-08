@@ -17,6 +17,10 @@ const { culture } = useCulture(); // Use the global culture state
 const isCultureInitialized = ref(false); // Flag to indicate when app is ready (cultures loaded etc)
 app.provide('culture', culture)
 app.provide('isCultureInitialized', isCultureInitialized);
+// The currency product prices are in: the application's default currency, set
+// by App.vue from /api/application before isCultureInitialized turns true.
+const currency = ref('');
+app.provide('currency', currency);
 
 // Locale keys must match the culture codes Norce returns from GetApplication.
 // This application uses en-GB, so registering only 'en-US' meant English
