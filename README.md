@@ -356,10 +356,12 @@ whatever the query, so the brand, price and attribute filters from
 Filtering needs Norce.
 
 `/api/application` returns `{ Id, Name, Url, ClientId, ClientName, Cultures,
-PrimaryCulture }`. It used to be `/api/cultures` and threw away everything but
+PrimaryCulture, Currency }`. It used to be `/api/cultures` and threw away everything but
 the culture list — including `Name`, which is the storefront's own title and is
 what the header shows. `PrimaryCulture` is what `GetApplication` calls
-`Cultures.Default`; an address without a culture is sent there.
+`Cultures.Default`; an address without a culture is sent there. `Currency` is
+`Currencies.Default`, the currency every product price is in: the BFF names no
+`currencyId`, and Norce then prices in the application's default currency.
 
 
 ## What the sample simplifies

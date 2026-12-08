@@ -76,14 +76,23 @@ export const parseNorcedate = (
 };
 
 // Money formatting. The culture the user picked decides the number format and
-// the basket/product currency decides the symbol - never hard-code either, in an
-// app whose whole point is partly multi-culture support.
+// the currency decides the symbol - never hard-code either, in an app whose
+// whole point is partly multi-culture support. The currency is the basket's
+// CurrencyCode, or for a product price the application's default currency (see
+// shapeApplication in bff/index.js): a product carries no currency of its own.
+// Until the application has answered there is no currency, and the amount is
+// shown as a plain number rather than in a currency it may not be.
 export const formatMoney = (
     value: number | null | undefined,
-    currencyCode: string = 'SEK',
-    culture: string = 'sv-SE',
+    currencyCode: string | null | undefined,
+    culture: string,
+    fractionDigits?: number,
 ): string =>
-    (value ?? 0).toLocaleString(culture, { style: 'currency', currency: currencyCode });
+    (value ?? 0).toLocaleString(culture || undefined, {
+        ...(currencyCode ? { style: 'currency', currency: currencyCode } : {}),
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+    });
 
 // Norce returns text as it is stored, and a name can be stored with HTML
 // entities in it: Norce Open Demo has "Husqvarna 550 XPG Mark II motorsåg

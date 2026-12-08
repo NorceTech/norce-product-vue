@@ -727,7 +727,12 @@ function shapeApplication(appData) {
         // The application's primary culture - GetApplication calls it
         // Cultures.Default. It is what Norce answers in when a call names no
         // culture, and the storefront sends an address without one there too.
-        PrimaryCulture: appData?.Cultures?.Default?.Code ?? null
+        PrimaryCulture: appData?.Cultures?.Default?.Code ?? null,
+        // The application's default currency - Cultures' counterpart,
+        // Currencies.Default. A product carries no currency of its own: Norce
+        // prices it in the call's currencyId, and in this one when the call
+        // names none, which no call from this BFF does.
+        Currency: appData?.Currencies?.Default?.Code ?? null
     };
 }
 

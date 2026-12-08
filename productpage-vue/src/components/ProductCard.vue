@@ -31,15 +31,18 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { cdnImg, decodeEntities } from '@/composables/useHelpers';
+import { cdnImg, decodeEntities, formatMoney } from '@/composables/useHelpers';
 
 const props = defineProps({
   id: { type: [String, Number], required: true },
   name: { type: String, required: true },
   imageKey: { type: String, default: '' },
+  // Inc VAT, as every price the storefront shows.
   price: { type: Number, required: true },
-  currency: { type: String, default: 'SEK' },
-  locale: { type: String, default: 'sv-SE' },
+  // No defaults: a hard-coded currency or locale puts kronor on every market.
+  // The currency is the application's (see main.js), the locale the page's.
+  currency: { type: String, required: true },
+  locale: { type: String, required: true },
   // Left undefined when the product has no UniqueName. That is the root-level SEO
   // identifier and the only param the ProductPage route takes, so without it
   // there is no product page to link to. Do not substitute VariantUniqueName:
@@ -54,14 +57,8 @@ const props = defineProps({
 // Names can come from Norce with HTML entities in them; see decodeEntities.
 const displayName = computed(() => decodeEntities(props.name));
 
-const formattedPrice = computed(() => {
-  return props.price.toLocaleString(props.locale, {
-    style: 'currency',
-    currency: props.currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
-  });
-});
+// Whole units on a card; the product page shows the exact price.
+const formattedPrice = computed(() => formatMoney(props.price, props.currency, props.locale, 0));
 
 const imageOptions = computed(() => {
   // Size for the CDN. The list card's image is as wide as the card - up to
