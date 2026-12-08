@@ -332,11 +332,14 @@ if ($CategorySeed)  { Set-LauncherEnv 'CATEGORY_SEED'  "$CategorySeed" }
 # badges for that run, whether the groups come from bff\.env or the terminal.
 # The value is one space, not empty: Windows PowerShell 5.1 removes a variable
 # set to an empty string, and dotenv would then fill in bff\.env's. The BFF
-# reads the space as no groups. dotenv takes a value bare, in double quotes or
-# in single quotes, and so do the patterns below.
+# reads the space as no groups. The groups are not read here: whatever they
+# are, they are not this application's, and the space is harmless when there
+# were none. Reading them would have to match the BFF's parsing exactly, and a
+# quoted value starting with a space slipped through the pattern that did.
+# dotenv takes APPLICATION_ID bare, in double quotes or in single quotes, and so
+# does the pattern below.
 $envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*["'']?(\d+)') { $Matches[1] }
-$badgesCleared = $ApplicationId -and "$ApplicationId" -ne $envApplicationId -and
-    ($env:BADGE_FLAG_GROUPS -or $envContent -match '(?m)^\s*BADGE_FLAG_GROUPS\s*=\s*["'']?[^"''\s#]')
+$badgesCleared = $ApplicationId -and "$ApplicationId" -ne $envApplicationId
 if ($badgesCleared) { Set-LauncherEnv 'BADGE_FLAG_GROUPS' ' ' }
 
 # -Slug and -Environment compose the hosts. Production has no environment
@@ -403,7 +406,7 @@ if ($ApplicationId -or $CategorySeed -or $apiHost) {
     if ($apiHost)       { Write-Host "   API_BASE             = $apiHost"       -ForegroundColor Cyan }
     if ($apiHost)       { Write-Host "   NCO_BASE             = $apiHost"       -ForegroundColor Cyan }
     if ($mediaHost)     { Write-Host "   VITE_MEDIA_CDN_HOST  = $mediaHost"     -ForegroundColor Cyan }
-    if ($badgesCleared) { Write-Host "   BADGE_FLAG_GROUPS    = none (bff\.env's groups belong to another application)" -ForegroundColor Cyan }
+    if ($badgesCleared) { Write-Host "   BADGE_FLAG_GROUPS    = none (any groups in bff\.env or the terminal belong to another application)" -ForegroundColor Cyan }
     # Only when a tenant or host was actually named: -c alone changes the slice
     # of the catalogue, not which tenant, and must not claim otherwise.
     if ($namesATarget)  { Write-Host "   MOCK_DATA            = false (a tenant was named)" -ForegroundColor Cyan }
