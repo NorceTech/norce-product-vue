@@ -164,6 +164,8 @@
             :name="product.Name"
             :image-key="product.ImageKey"
             :price="displayPrice(product)"
+            :currency="currency"
+            :locale="globalCulture"
             :href="productHref(product)"
             variant="list"
         />
@@ -175,6 +177,7 @@ import { ref, watch, computed, inject, Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import api from '@/services/api';
 import ProductCard from '@/components/ProductCard.vue';
+import { formatMoney } from '@/composables/useHelpers';
 import RangeSlider from '@/components/RangeSlider.vue';
 
 const { t } = useI18n();
@@ -223,6 +226,7 @@ const priceFilterData = computed(() => filters.value.find(f => f.Name === 'prcf'
 const simpleFilters = computed(() => filters.value.filter(f => f.Name !== 'prcf' && f.Name !== 'parf'));
 
 const globalCulture = inject('culture') as Ref<string>;
+const currency = inject('currency') as Ref<string>;
 const isCultureInitialized = inject('isCultureInitialized') as Ref<boolean>;
 
 let fetchTimeout: number | undefined;
@@ -307,8 +311,10 @@ const absolutePriceRange = computed(() => {
 
 const priceSelection = ref<{ from: number | null; to: number | null }>({ from: null, to: null });
 
+// Whole units, as the slider moves in them. The currency is the application's:
+// the price facet is in the currency the products are priced in.
 function formatPriceLabel(value: number) {
-  return formatPrice(value, t('productListView.currencyUnit'));
+  return formatMoney(value, currency.value, globalCulture.value, 0);
 }
 
 function onPriceChange({ from, to }: { from: number; to: number }) {
@@ -478,10 +484,6 @@ async function fetchFilters() {
     hasSeededGroups = true;
     expandedGroups.value = new Set([`filter-${simpleFilters.value[0].Name}`]);
   }
-}
-
-function formatPrice(value: number, currencyUnit: string) {
-  return value.toLocaleString(globalCulture.value) + ' ' + currencyUnit;
 }
 
 // The Product Service (ListProducts2) returns Price (ex VAT) and PriceIncVat.

@@ -240,6 +240,9 @@ const {
   resolveUnitPrice,
 } = useBasket()
 const { culture } = useCulture()
+// The basket says its own currency; the application's is for before it has one,
+// as in CartDrawer.
+const currency = inject('currency') as Ref<string>
 const { t } = useI18n()
 
 const orderId = ref<string | null>(null)
@@ -425,7 +428,7 @@ async function completeCheckout() {
 }
 
 function formatCurrency(value: number) {
-  return formatMoney(value, basket.value?.CurrencyCode || 'SEK', culture.value)
+  return formatMoney(value, basket.value?.CurrencyCode || currency.value, culture.value)
 }
 
 function formatMethodLabel(identifier: string) {

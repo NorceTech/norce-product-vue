@@ -166,6 +166,9 @@ be in a storefront:
   uses the shared media host with that client's id,
   `https://media.<environment>.cdn-norce.tech/<clientId>`, for that run. It
   overrides `productpage-vue/.env`.
+- The badge flag groups in `bff/.env` are its application's, and the same ids
+  are other groups in another one. When `-a` names another application than
+  `bff/.env` does, the run shows no badges.
 
 The script says so when it does this. If it cannot work the image host out, it
 says that instead and the images stay with `productpage-vue/.env`.
@@ -180,8 +183,8 @@ the BFF is pointed at, so the switch that changes tenant also decides where an
 order attempt lands. Live mode says so at startup.
 
 **`-Mock` is the opposite:** it serves the `/mockdata` fixtures whatever
-`bff/.env` says, and pins the image host to Norce Open Demo's on playground,
-where the fixtures come from. It cannot be combined with `-a`, `-s` or `-e`.
+`bff/.env` says, and pins the image host and the badge flag group to Norce Open
+Demo's, where the fixtures come from. It cannot be combined with `-a`, `-s` or `-e`.
 
 ```powershell
 .\run.ps1 -Mock
@@ -229,6 +232,7 @@ Both `.env` files are gitignored.
 | `OAUTH_SCOPE` | OAuth scope | `playground` |
 | `APPLICATION_ID` | Norce application ID — decides which tenant you reach | — **required** |
 | `CATEGORY_SEED` | Root category the product list and filters are scoped to | — **required** |
+| `BADGE_FLAG_GROUPS` | Flag groups, by id and separated by commas, whose flags the product page shows as badges | none: no badges |
 | `IDENTITY_PATH` | Token endpoint path | `/identity/1.0/connect/token` |
 | `PRODUCT_SERVICE` | Product service path | `/commerce/product/1.1` |
 | `METADATA_SERVICE` | Metadata service path | `/commerce/metadata/1.1` |
@@ -282,6 +286,16 @@ not reach it.
 `APPLICATION_ID` and `CATEGORY_SEED` deliberately have no defaults. They decide
 which tenant and which slice of the catalogue the storefront shows, and a stale
 default produces an empty shop rather than an error.
+
+`BADGE_FLAG_GROUPS` has no default either. Flag groups are client data, and a
+group can hold internal flags next to the campaign ones: on Norce Open Demo,
+group 4 has "Exclude from Dynamic pricing SE" and "Sellable on Amazon". Which
+groups are badges is the merchant's decision, so it is configuration, and the
+BFF sends the product page only the flags in those groups. The example file has
+Open Demo's group 1, "Campaigns and offers". A value that is not a list of ids
+stops the BFF at startup. A `bff/.env` written before the setting existed has
+no line for it, so that storefront shows no badges until one is added; the BFF
+says so when it starts.
 
 Checkout (NCO) variables, in the same file. The five marked **required** have
 no default: a tenant-specific fallback would silently point you at the wrong
@@ -416,10 +430,12 @@ whatever the query, so the brand, price and attribute filters from
 Filtering needs Norce.
 
 `/api/application` returns `{ Id, Name, Url, ClientId, ClientName, Cultures,
-PrimaryCulture }`. It used to be `/api/cultures` and threw away everything but
+PrimaryCulture, Currency }`. It used to be `/api/cultures` and threw away everything but
 the culture list — including `Name`, which is the storefront's own title and is
 what the header shows. `PrimaryCulture` is what `GetApplication` calls
-`Cultures.Default`; an address without a culture is sent there.
+`Cultures.Default`; an address without a culture is sent there. `Currency` is
+`Currencies.Default`, the currency every product price is in: the BFF names no
+`currencyId`, and Norce then prices in the application's default currency.
 
 ### Basket endpoints
 

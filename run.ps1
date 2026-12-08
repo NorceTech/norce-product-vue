@@ -274,8 +274,11 @@ if ($Environment -and -not $Slug) {
 
 # The /mockdata fixtures are a capture of Norce Open Demo on playground, so
 # their images are on that client's media host. The frontend has no default for
-# it, so the script sets it whenever it is the one choosing the fixtures.
+# it, so the script sets it whenever it is the one choosing the fixtures. The
+# same goes for the flag group the fixtures' badges are in: flag groups are
+# client data, and the BFF has no default for BADGE_FLAG_GROUPS.
 $fixtureMediaHost = 'https://norce-open-demo.playground.cdn-norce.tech'
+$fixtureBadgeGroups = '1'
 
 if (-not (Test-Path $envFile)) {
     # The BFF only ever enters mock mode when MOCK_DATA=true, so a fresh clone
@@ -287,6 +290,7 @@ if (-not (Test-Path $envFile)) {
     if (-not $namesATarget) {
         Set-LauncherEnv 'MOCK_DATA' 'true'
         Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $fixtureMediaHost
+        Set-LauncherEnv 'BADGE_FLAG_GROUPS' $fixtureBadgeGroups
     }
 
     Write-Host ""
@@ -321,6 +325,22 @@ if (-not (Test-Path $envFile)) {
 # --- Command-line overrides -------------------------------------------
 if ($ApplicationId) { Set-LauncherEnv 'APPLICATION_ID' "$ApplicationId" }
 if ($CategorySeed)  { Set-LauncherEnv 'CATEGORY_SEED'  "$CategorySeed" }
+
+# Flag groups are the client's own, so the badge groups bff\.env names are its
+# application's: in another application the same ids are other groups, which
+# can hold internal flags. -a with another application than bff\.env's shows no
+# badges for that run, whether the groups come from bff\.env or the terminal.
+# The value is one space, not empty: Windows PowerShell 5.1 removes a variable
+# set to an empty string, and dotenv would then fill in bff\.env's. The BFF
+# reads the space as no groups. The groups are not read here: whatever they
+# are, they are not this application's, and the space is harmless when there
+# were none. Reading them would have to match the BFF's parsing exactly, and a
+# quoted value starting with a space slipped through the pattern that did.
+# dotenv takes APPLICATION_ID bare, in double quotes or in single quotes, and so
+# does the pattern below.
+$envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*["'']?(\d+)') { $Matches[1] }
+$badgesCleared = $ApplicationId -and "$ApplicationId" -ne $envApplicationId
+if ($badgesCleared) { Set-LauncherEnv 'BADGE_FLAG_GROUPS' ' ' }
 
 # -Slug and -Environment compose the hosts. Production has no environment
 # segment: <slug>.api-se.norce.tech rather than <slug>.api-se.<env>.norce.tech.
@@ -372,6 +392,7 @@ if ($namesATarget) { Set-LauncherEnv 'MOCK_DATA' 'false' }
 if ($Mock) {
     Set-LauncherEnv 'MOCK_DATA' 'true'
     Set-LauncherEnv 'VITE_MEDIA_CDN_HOST' $fixtureMediaHost
+    Set-LauncherEnv 'BADGE_FLAG_GROUPS' $fixtureBadgeGroups
     Write-Host ""
     Write-Host "-Mock: the BFF serves the /mockdata fixtures (Norce Open Demo), whatever bff\.env says." -ForegroundColor Cyan
     Write-Host ""
@@ -385,6 +406,7 @@ if ($ApplicationId -or $CategorySeed -or $apiHost) {
     if ($apiHost)       { Write-Host "   API_BASE             = $apiHost"       -ForegroundColor Cyan }
     if ($apiHost)       { Write-Host "   NCO_BASE             = $apiHost"       -ForegroundColor Cyan }
     if ($mediaHost)     { Write-Host "   VITE_MEDIA_CDN_HOST  = $mediaHost"     -ForegroundColor Cyan }
+    if ($badgesCleared) { Write-Host "   BADGE_FLAG_GROUPS    = none (any groups in bff\.env or the terminal belong to another application)" -ForegroundColor Cyan }
     # Only when a tenant or host was actually named: -c alone changes the slice
     # of the catalogue, not which tenant, and must not claim otherwise.
     if ($namesATarget)  { Write-Host "   MOCK_DATA            = false (a tenant was named)" -ForegroundColor Cyan }
@@ -409,7 +431,6 @@ if ($ApplicationId -or $CategorySeed -or $apiHost) {
     # only when -a really names another application than bff\.env does, and
     # only for the values that are actually set. The storefront branch has no
     # checkout code and never reads them.
-    $envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*"?(\d+)') { $Matches[1] }
     if ($ApplicationId -and "$ApplicationId" -ne $envApplicationId) {
         $staleNco = @('NCO_MERCHANT', 'NCO_CHANNEL', 'NCO_PAYMENT_METHOD_ID', 'NCO_DELIVERY_METHOD_ID') |
             Where-Object { $envContent -match "(?m)^\s*$_\s*=\s*`"?[^`"\s#]" }

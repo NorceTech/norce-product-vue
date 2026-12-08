@@ -148,6 +148,26 @@ if (useMockData) {
     }
 }
 
+// Which flags the storefront shows as badges is the merchant's choice, not a
+// Norce rule. Flag groups are client data: ListFlags gives every flag the
+// GroupId of a group the client defines, and a group can hold internal flags,
+// such as price rules or a marketplace export, next to the campaign ones. So
+// the groups to show are configuration, by id, with no default: unset, no flag
+// is a badge. The product page gets only these (see /api/productpage), so a
+// flag that is not a badge never reaches the browser.
+const badgeFlagGroups = (process.env.BADGE_FLAG_GROUPS ?? '')
+    .split(',').map((id) => id.trim()).filter(Boolean);
+
+if (badgeFlagGroups.some((id) => !/^[1-9][0-9]*$/.test(id))) {
+    console.error(`[CONFIG] BADGE_FLAG_GROUPS is "${process.env.BADGE_FLAG_GROUPS}". It takes flag group ids separated by commas, such as 1 or 1,4.`);
+    process.exit(1);
+}
+console.log(badgeFlagGroups.length
+    ? `[CONFIG] Flags in group${badgeFlagGroups.length > 1 ? 's' : ''} ${badgeFlagGroups.join(', ')} show as badges (BADGE_FLAG_GROUPS).`
+    : '[CONFIG] BADGE_FLAG_GROUPS names no flag group, so no flag shows as a badge.');
+
+const isBadge = (flag) => badgeFlagGroups.includes(String(flag?.GroupId));
+
 if (!process.env.BASKET_COOKIE_SECRET) {
     console.log('[CONFIG] BASKET_COOKIE_SECRET is not set, so a random one is used for this run: baskets are forgotten when the BFF restarts.');
 }
@@ -622,6 +642,9 @@ app.get('/api/productpage/:uniqueName', async (req, res) => {
         return;
     }
 
+    // Only the flags the storefront shows as badges - see BADGE_FLAG_GROUPS.
+    flags = Array.isArray(flags) ? flags.filter(isBadge) : [];
+
     const relations = await getRelations(product.Id, culture, pageCallTimeout).catch(leaveOut('Relations'));
 
     res.json({ product, promotions, relations, flags, errors });
@@ -829,7 +852,12 @@ function shapeApplication(appData) {
         // The application's primary culture - GetApplication calls it
         // Cultures.Default. It is what Norce answers in when a call names no
         // culture, and the storefront sends an address without one there too.
-        PrimaryCulture: appData?.Cultures?.Default?.Code ?? null
+        PrimaryCulture: appData?.Cultures?.Default?.Code ?? null,
+        // The application's default currency - Cultures' counterpart,
+        // Currencies.Default. A product carries no currency of its own: Norce
+        // prices it in the call's currencyId, and in this one when the call
+        // names none, which no call from this BFF does.
+        Currency: appData?.Currencies?.Default?.Code ?? null
     };
 }
 
