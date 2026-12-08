@@ -27,10 +27,11 @@
                carries that variant's PartNo, not one the chips show. -->
           <p v-if="!choiceOpen" class="text-sm mb-1">{{ $t('productPage.partNumber') }} {{ currentItem?.PartNo }}</p>
 
+          <!-- The BFF sends only the flags that are badges (BADGE_FLAG_GROUPS);
+               the ones this product or variant has are in its FlagIdSeed. -->
           <div class="flag-wrap">
             <span
-                v-for="f in flags.filter(fl => showFlag(fl) &&
-                  currentItem?.FlagIdSeed?.split(',').includes(String(fl.Id)))"
+                v-for="f in flags.filter(fl => currentItem?.FlagIdSeed?.split(',').includes(String(fl.Id)))"
                 :key="f.Id"
                 class="flag-badge">
               {{ f.Name }}
@@ -259,7 +260,7 @@ import { ref, computed, nextTick, onUnmounted, provide, watch, inject, Ref } fro
 import PromoStrip from '@/components/PromoStrip.vue'
 import ProductCard from '@/components/ProductCard.vue'
 
-import {cdnImg, getAlt, parseNorcedate, showFlag, fileUrl, formatMoney, decodeEntities} from '@/composables/useHelpers'
+import {cdnImg, getAlt, parseNorcedate, fileUrl, formatMoney, decodeEntities} from '@/composables/useHelpers'
 
 
 

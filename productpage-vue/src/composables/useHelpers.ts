@@ -8,8 +8,6 @@ interface FileLike {
     VariantImageAltText?: string;
 }
 
-import type { Flag } from '@/types/Flag'
-
 // Norce media CDN. Each client has a media host of its own, named by its slug:
 //   https://<client-slug>.<environment>.cdn-norce.tech/<fileKey>
 // Production has no environment segment: https://<client-slug>.cdn-norce.tech.
@@ -108,9 +106,3 @@ export const decodeEntities = (text: string | null | undefined): string =>
 
 export const getAlt = (obj: FileLike, fallback: string = ''): string =>
     decodeEntities(obj.ImageAltText || obj.VariantImageAltText || obj.Name || fallback);
-
-// Only show flags from groups 1 (Marketing) and 4 (Product).
-// Skip internal selection flags used for merchandising rules.
-export const showFlag = (f: Flag): boolean =>
-    [1, 4].includes(f.GroupId) &&
-    !['fl_selections_aproducts', 'fl_selections_bproducts', 'fl_selections_cproducts'].includes(f.Code);
