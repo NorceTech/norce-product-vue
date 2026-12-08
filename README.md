@@ -283,7 +283,9 @@ group 4 has "Exclude from Dynamic pricing SE" and "Sellable on Amazon". Which
 groups are badges is the merchant's decision, so it is configuration, and the
 BFF sends the product page only the flags in those groups. The example file has
 Open Demo's group 1, "Campaigns and offers". A value that is not a list of ids
-stops the BFF at startup.
+stops the BFF at startup. A `bff/.env` written before the setting existed has
+no line for it, so that storefront shows no badges until one is added; the BFF
+says so when it starts.
 
 ### Frontend (`productpage-vue/.env`)
 

@@ -203,8 +203,11 @@
             </tbody>
           </table>
         </div>
+      </section>
 
-        <!-- One button per PDF, named by its Description - see documents. -->
+      <!-- One button per PDF, named by its Description - see documents. A
+           section of its own, so a product without a spec grid keeps them. -->
+      <section v-if="documents.length" class="mt-4">
         <button
             v-for="f in documents" :key="f.Key"
             type="button"
@@ -466,7 +469,10 @@ const flatGroups = computed(() =>
     relations.value.map(g => ({ ...g, Products: g.Relations.Items }))
 )
 
-const specGridFiles = computed(() => currentItem.value?.Files ?? product.value?.Files ?? [])
+// The variant's files, or the product's when it has none of its own - the
+// same fallback as pfiles, on an empty list as well as a missing one.
+const specGridFiles = computed(() =>
+  selectedVariant.value?.Files?.length ? selectedVariant.value.Files : product.value?.Files ?? [])
 
 const specGridGroups = computed(() => {
   const vis = visibleParametrics.value
@@ -482,7 +488,8 @@ const specGridGroups = computed(() => {
 // for. Which one is the data sheet and which the manual is the file's Id, a
 // file type the client names, and the name is in ListFileTypeIds - a call this
 // sample does not make. So a document is labelled by its own Description.
-const documents = computed(() => specGridFiles.value.filter(f => f.Type === PDF_TYPE && f.Key))
+// Without a media host a file has no address (see fileUrl), and no button.
+const documents = computed(() => specGridFiles.value.filter(f => f.Type === PDF_TYPE && fileUrl(f)))
 
 function openDocument(f: FileItem) {
   window.open(fileUrl(f), '_blank', 'noopener')
