@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onUnmounted } from 'vue'
+import { ref, watch, nextTick, onUnmounted, inject, type Ref } from 'vue'
 import { useBasket } from '@/composables/useBasket'
 import { useCulture } from '@/composables/useCulture'
 import { formatMoney, decodeEntities } from '@/composables/useHelpers'
@@ -103,6 +103,8 @@ const {
   startNewBasket,
 } = useBasket()
 const { culture } = useCulture()
+// The basket says its own currency; the application's is for before it has one.
+const currency = inject('currency') as Ref<string>
 
 function onQuantityChange(item: BasketItem, event: Event) {
   const target = event.target as HTMLInputElement
@@ -112,7 +114,7 @@ function onQuantityChange(item: BasketItem, event: Event) {
 }
 
 function formatCurrency(value: number) {
-  return formatMoney(value, basket.value?.CurrencyCode || 'SEK', culture.value)
+  return formatMoney(value, basket.value?.CurrencyCode || currency.value, culture.value)
 }
 
 /*

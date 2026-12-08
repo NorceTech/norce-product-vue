@@ -46,9 +46,12 @@ if (noBffEnv && process.env.MOCK_DATA === undefined) {
 // was there already. The fixtures are a capture of Norce Open Demo on
 // playground, so their images are on that client's media host. The frontend
 // has no default for it (see cdnImg in useHelpers.ts), and Vite lets a
-// variable in the environment win over productpage-vue/.env.
+// variable in the environment win over productpage-vue/.env. The badges are
+// Open Demo's flag group 1 for the same reason: the BFF has no default for
+// BADGE_FLAG_GROUPS, since flag groups are client data.
 if (noBffEnv && process.env.MOCK_DATA === 'true') {
     process.env.VITE_MEDIA_CDN_HOST = 'https://norce-open-demo.playground.cdn-norce.tech';
+    process.env.BADGE_FLAG_GROUPS = '1';
 }
 
 const apps = [

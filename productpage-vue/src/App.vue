@@ -42,6 +42,7 @@ const cultures = ref<Culture[]>([]);
 const applicationName = ref<string>('');
 const { culture: globalCulture } = useCulture();
 const isCultureInitialized = inject('isCultureInitialized') as Ref<boolean>;
+const currency = inject('currency') as Ref<string>;
 const { itemCount, toggleDrawer, restoreBasket } = useBasket();
 const route = useRoute();
 const router = useRouter();
@@ -74,6 +75,9 @@ onMounted(async () => {
     if (applicationName.value) {
       document.title = applicationName.value;
     }
+    // The application's default currency. The BFF names none in its calls, so
+    // Norce prices every product in this one - see shapeApplication.
+    currency.value = data?.Currency ?? '';
 
     if (Array.isArray(data?.Cultures)) {
       // Normalise casing - mock fixtures and the live service have differed here
