@@ -51,7 +51,7 @@ if (noBffEnv && process.env.MOCK_DATA === undefined) {
 // BADGE_FLAG_GROUPS, since flag groups are client data.
 if (noBffEnv && process.env.MOCK_DATA === 'true') {
     process.env.VITE_MEDIA_CDN_HOST = 'https://norce-open-demo.playground.cdn-norce.tech';
-    process.env.BADGE_FLAG_GROUPS ??= '1';
+    process.env.BADGE_FLAG_GROUPS = '1';
 }
 
 const apps = [

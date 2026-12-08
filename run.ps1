@@ -329,12 +329,14 @@ if ($CategorySeed)  { Set-LauncherEnv 'CATEGORY_SEED'  "$CategorySeed" }
 # Flag groups are the client's own, so the badge groups bff\.env names are its
 # application's: in another application the same ids are other groups, which
 # can hold internal flags. -a with another application than bff\.env's shows no
-# badges for that run, whether the groups come from bff\.env or the terminal. The value is one space, not empty: Windows PowerShell
-# 5.1 removes a variable set to an empty string, and dotenv would then fill in
-# bff\.env's. The BFF reads the space as no groups.
-$envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*"?(\d+)') { $Matches[1] }
+# badges for that run, whether the groups come from bff\.env or the terminal.
+# The value is one space, not empty: Windows PowerShell 5.1 removes a variable
+# set to an empty string, and dotenv would then fill in bff\.env's. The BFF
+# reads the space as no groups. dotenv takes a value bare, in double quotes or
+# in single quotes, and so do the patterns below.
+$envApplicationId = if ($envContent -match '(?m)^\s*APPLICATION_ID\s*=\s*["'']?(\d+)') { $Matches[1] }
 $badgesCleared = $ApplicationId -and "$ApplicationId" -ne $envApplicationId -and
-    ($env:BADGE_FLAG_GROUPS -or $envContent -match '(?m)^\s*BADGE_FLAG_GROUPS\s*=\s*"?[^"\s#]')
+    ($env:BADGE_FLAG_GROUPS -or $envContent -match '(?m)^\s*BADGE_FLAG_GROUPS\s*=\s*["'']?[^"''\s#]')
 if ($badgesCleared) { Set-LauncherEnv 'BADGE_FLAG_GROUPS' ' ' }
 
 # -Slug and -Environment compose the hosts. Production has no environment
