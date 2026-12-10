@@ -1,5 +1,13 @@
 [
   {
+    "Id": 43,
+    "Name": "Machine Campaign",
+    "TypeId": 1,
+    "GroupId": 1,
+    "Description": "",
+    "Code": "flg_machine_campaign"
+  },
+  {
     "Id": 1,
     "Name": "Seasonal campaign",
     "TypeId": 2,
@@ -144,6 +152,14 @@
     "Code": "fl_selections_exclude_comp_se"
   },
   {
+    "Id": 44,
+    "Name": "Exclude from B2B price list",
+    "TypeId": 2,
+    "GroupId": 4,
+    "Description": "Use in population rules to exclude from some markets or businesses.",
+    "Code": "flg_exclude_b2b"
+  },
+  {
     "Id": 38,
     "Name": "No Discount products",
     "TypeId": 1,
@@ -160,6 +176,22 @@
     "Code": "f_packages"
   },
   {
+    "Id": 45,
+    "Name": "2 SEK Pant",
+    "TypeId": 2,
+    "GroupId": 11,
+    "Description": "Adds pant as a promotion",
+    "Code": "flg_2sek_pant"
+  },
+  {
+    "Id": 46,
+    "Name": "3 SEK Pant",
+    "TypeId": 2,
+    "GroupId": 11,
+    "Description": "Adds pant as a promotion",
+    "Code": "flg_3sek_pant"
+  },
+  {
     "Id": 39,
     "Name": "Variant in progress",
     "TypeId": 2,
@@ -174,5 +206,61 @@
     "GroupId": 12,
     "Description": "",
     "Code": "fl_enrichment_workflow_variantready"
+  },
+  {
+    "Id": 42,
+    "Name": "First test flag",
+    "TypeId": 1,
+    "GroupId": 13,
+    "Description": "",
+    "Code": "fl_test_myfirst"
+  },
+  {
+    "Id": 49,
+    "Name": "Älskade klassiker",
+    "TypeId": 1,
+    "GroupId": 14,
+    "Description": "",
+    "Code": "fl_es_classic"
+  },
+  {
+    "Id": 48,
+    "Name": "Essem Arkivet",
+    "TypeId": 2,
+    "GroupId": 14,
+    "Description": "Utgående, restparti eller fotoexemplar – säljs så långt lagret räcker",
+    "Code": "fl_es_archive"
+  },
+  {
+    "Id": 50,
+    "Name": "Nyhet",
+    "TypeId": 1,
+    "GroupId": 14,
+    "Description": "",
+    "Code": "fl_es_news"
+  },
+  {
+    "Id": 47,
+    "Name": "Reloved",
+    "TypeId": 1,
+    "GroupId": 14,
+    "Description": "Renoverad begagnad produkt, begränsat antal",
+    "Code": "fl_es_reloved"
+  },
+  {
+    "Id": 51,
+    "Name": "Måttbeställd – ej returrätt",
+    "TypeId": 2,
+    "GroupId": 15,
+    "Description": "",
+    "Code": "fl_es_made_to_order"
+  },
+  {
+    "Id": 52,
+    "Name": "Projekt / offert",
+    "TypeId": 2,
+    "GroupId": 15,
+    "Description": "",
+    "Code": "fl_es_project_only"
   }
 ]
