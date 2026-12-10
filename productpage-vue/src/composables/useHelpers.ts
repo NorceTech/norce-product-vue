@@ -1,8 +1,9 @@
 // Helper functions for working with Norce product data.
 
 interface FileLike {
-    Key?: string;
+    Key?: string | null;
     Path?: string | null;
+    Type?: number;
     Name?: string;
     ImageAltText?: string;
     VariantImageAltText?: string;
@@ -49,11 +50,18 @@ if (!MEDIA_CDN_HOST || isSharedHostAlone) {
 export const cdnImg = (key: string, q: string = ''): string =>
     MEDIA_CDN_HOST ? `${MEDIA_CDN_HOST}/${key}${q}` : '';
 
-// Path is only populated for external links (e.g. YouTube). Images carry a Key
-// that must be combined with the CDN host.
+// Norce's file type for an embedded file: a link, such as a YouTube address.
+// The other file types are formats kept in Norce media storage.
+export const EMBEDDED_TYPE = 6;
+
+// A file's address. A file in Norce media storage is addressed by its Key, on
+// the media host. Only an embedded file has its address in Path, and no Key.
+// On any other file Path is not an address: it can be empty, or hold a file
+// name, since an import through Norce Connect sets it to the name of the file
+// it downloaded. Norce marks Path obsolete in favour of Key.
 export const fileUrl = (f: FileLike): string => {
-    if (f.Path) return f.Path;
-    return MEDIA_CDN_HOST ? `${MEDIA_CDN_HOST}/${f.Key}` : '';
+    if (f.Key) return cdnImg(f.Key);
+    return f.Type === EMBEDDED_TYPE ? f.Path ?? '' : '';
 };
 
 // Norce returns dates in Microsoft JSON format: "/Date(1234567890000)/"
