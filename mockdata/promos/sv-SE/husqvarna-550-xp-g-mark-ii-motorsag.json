@@ -1,0 +1,47 @@
+[
+  {
+    "Id": 74,
+    "Name": "Servicekit till halva priset",
+    "Header": "Köp en motorsåg – få servicekitet för 50 %",
+    "ShortDescription": "Gäller ett servicekit per order. Dras automatiskt i varukorgen.",
+    "Description1": "",
+    "Description2": "",
+    "StartDate": null,
+    "EndDate": null,
+    "ImageKey": "8e68b401-67f5-4e5f-ac69-21d7ec639305",
+    "RequirementSeed": "3",
+    "DiscountCode": null,
+    "IsExcludedFromPriceCalculation": false,
+    "AllowProductListing": true,
+    "Images": [],
+    "ProductFilters": [
+      {
+        "ManufacturerId": null,
+        "CategorySeed": null,
+        "TypeId": null,
+        "ProductId": 25,
+        "VariantProductId": null,
+        "PartNo": "100013",
+        "PricelistId": null,
+        "FlagId": null
+      },
+      {
+        "ManufacturerId": null,
+        "CategorySeed": "11",
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      }
+    ],
+    "AppliedAmount": null,
+    "EffectSeed": "4",
+    "FreightDiscountPct": null,
+    "IsStackable": false,
+    "AppliedAmountIncVat": null,
+    "ExclusivityType": 0,
+    "ExternalCode": "prm_npv_servicekit_50"
+  }
+]
