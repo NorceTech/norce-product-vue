@@ -5,7 +5,8 @@
 // GetProductByUniqueName returned for that name in that culture, captured with
 // fetchdata/fetch.http. Both a product's shared name and each variant's own name
 // have a capture, since Norce answers a variant's name with that variant's Id and
-// PartNo at the root.
+// PartNo at the root. A product's promotions are served the same way, from
+// mockdata/promos/<culture>/<uniqueName>.json.
 
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +47,7 @@ function sameName(name, other) {
 // product.json. A request without a culture gets the application's primary
 // culture, as Norce answers one.
 function mockProduct(culture, { uniqueName, id }) {
-    culture = culture || readMock('cultures.json').Cultures.Default.Code;
+    culture = culture || primaryCulture();
     const all = captures();
 
     if (uniqueName) {
@@ -61,4 +62,31 @@ function mockProduct(culture, { uniqueName, id }) {
     return shared ? shared.product : readMock('product.json');
 }
 
-module.exports = { captures, mockProduct };
+// The promotions of the product mockProduct serves for this name: what
+// ListPromotionsByProductUniqueName answered for the name in this culture, or,
+// for a name mockProduct finds some other way, for that product's shared name.
+// So the promotions on a mock page always belong to the product the page shows.
+// One promotions file for every product put the Trejon's promotion on the
+// chainsaw (PEX-941). Which promotions apply is Norce's decision; the mock only
+// replays its answers and works none of it out from a promotion's
+// ProductFilters. A product without a capture has no promotions.
+function mockPromos(culture, uniqueName) {
+    culture = culture || primaryCulture();
+    return promosCapture(culture, uniqueName)
+        ?? promosCapture(culture, mockProduct(culture, { uniqueName })?.UniqueName)
+        ?? [];
+}
+
+// The file is looked up in the listing, never built from the name, so a name
+// like ../x reads nothing.
+function promosCapture(culture, uniqueName) {
+    const file = fs.readdirSync(path.join(dataDir, 'promos'), { recursive: true })
+        .find((f) => f.endsWith('.json') && path.dirname(f) === culture && sameName(path.basename(f, '.json'), uniqueName));
+    return file ? readMock(path.join('promos', file)) : undefined;
+}
+
+function primaryCulture() {
+    return readMock('cultures.json').Cultures.Default.Code;
+}
+
+module.exports = { captures, mockProduct, mockPromos };

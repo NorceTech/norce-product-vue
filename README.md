@@ -332,7 +332,7 @@ value.
 | `GET /api/productpage/:uniqueName` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName` and `ListFlags` in parallel, then `ListProductRelations` | the four below |
 | `GET /api/product/:uniqueName` | `GetProductByUniqueName` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/relations/:productId` | `ListProductRelations` | `relations.json` |
-| `GET /api/promos/:uniqueName` | `ListPromotionsByProductUniqueName` | `promos.json` |
+| `GET /api/promos/:uniqueName` | `ListPromotionsByProductUniqueName` | `promos/<culture>/<uniqueName>.json` of the product served, else `[]` |
 | `GET /api/flags` | `ListFlags` | `flags.json` |
 | `GET /api/uniquename/:productId` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata) | `cultures.json` |
@@ -361,9 +361,12 @@ credentials, and a variant's address gets that variant's `PartNo` at the root
 as it does live. A name from the other culture or an `Id` finds the product's
 capture by its shared name; a request without a culture gets the primary
 culture. Any other name or `Id` gets `product.json`, the Trejon Flexitrac,
-which has no variants. `bff/mockProducts.js` does the choosing. Promotions,
-flags and relations are one capture each, the same for every product. The
-requests that refresh all of these are in `fetchdata/fetch.http`.
+which has no variants. `bff/mockProducts.js` does the choosing. Promotions are
+captured the same way, in `mockdata/promos/<culture>/<uniqueName>.json`, and
+follow the product: a page gets the promotions of the product it shows, and a
+product without a capture has none. Flags and relations are one capture each,
+the same for every product. The requests that refresh all of these are in
+`fetchdata/fetch.http`.
 
 **Mock mode does not filter.** `/api/products` returns `productlist.json`
 whatever the query, so the brand, price and attribute filters from

@@ -1,0 +1,47 @@
+[
+  {
+    "Id": 65,
+    "Name": "Select Product for flagged product",
+    "Header": "",
+    "ShortDescription": "",
+    "Description1": "",
+    "Description2": "",
+    "StartDate": null,
+    "EndDate": null,
+    "ImageKey": "6b69a3b3-0469-4e96-9a67-6f87b8d421a4",
+    "RequirementSeed": "3",
+    "DiscountCode": null,
+    "IsExcludedFromPriceCalculation": false,
+    "AllowProductListing": false,
+    "Images": [],
+    "ProductFilters": [
+      {
+        "ManufacturerId": null,
+        "CategorySeed": null,
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": "136797",
+        "PricelistId": null,
+        "FlagId": null
+      },
+      {
+        "ManufacturerId": null,
+        "CategorySeed": null,
+        "TypeId": null,
+        "ProductId": 34,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      }
+    ],
+    "AppliedAmount": null,
+    "EffectSeed": "2",
+    "FreightDiscountPct": null,
+    "IsStackable": false,
+    "AppliedAmountIncVat": null,
+    "ExclusivityType": 0,
+    "ExternalCode": "prm_select_flagged"
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "Id": 74,
+    "Name": "Service kit at half price",
+    "Header": "Buy a chainsaw – get the service kit at 50% off",
+    "ShortDescription": "One service kit per order. Applied automatically in the basket.",
+    "Description1": "",
+    "Description2": "",
+    "StartDate": null,
+    "EndDate": null,
+    "ImageKey": "8e68b401-67f5-4e5f-ac69-21d7ec639305",
+    "RequirementSeed": "3",
+    "DiscountCode": null,
+    "IsExcludedFromPriceCalculation": false,
+    "AllowProductListing": true,
+    "Images": [],
+    "ProductFilters": [
+      {
+        "ManufacturerId": null,
+        "CategorySeed": null,
+        "TypeId": null,
+        "ProductId": 25,
+        "VariantProductId": null,
+        "PartNo": "100013",
+        "PricelistId": null,
+        "FlagId": null
+      },
+      {
+        "ManufacturerId": null,
+        "CategorySeed": "11",
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      }
+    ],
+    "AppliedAmount": null,
+    "EffectSeed": "4",
+    "FreightDiscountPct": null,
+    "IsStackable": false,
+    "AppliedAmountIncVat": null,
+    "ExclusivityType": 0,
+    "ExternalCode": "prm_npv_servicekit_50"
+  }
+]
