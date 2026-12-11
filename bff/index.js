@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const mockBasket = require('./mockBasket');
-const { mockProduct } = require('./mockProducts');
+const { mockProduct, mockPromos } = require('./mockProducts');
 
 const app = express();
 const logRequests = process.env.LOG_REQUESTS !== 'false';
@@ -403,8 +403,8 @@ function noBasket(res) {
 // parameters and its cache key and makes exactly one request through fetchData,
 // so the routes below only decide which calls to make and in what order - and
 // how long each may take, through `timeout`, which goes on to fetchData. In
-// mock mode each returns its fixture, the product through mockProducts.js, which
-// keeps that order identical in both modes.
+// mock mode each returns its fixture, the product and its promotions through
+// mockProducts.js, which keeps that order identical in both modes.
 
 // Norce sends what a product costs the merchant along with what it sells for:
 // CostPurchase and CostUnit, "included for margin calculations". The product
@@ -453,7 +453,7 @@ async function getProductById(productId, culture) {
 
 // Norce Product Service — active promotions for a product, by its unique name
 async function getPromos(uniqueName, culture, timeout = 0) {
-    if (useMockData) return readFixture('promos.json');
+    if (useMockData) return mockPromos(culture, uniqueName);
 
     const queryParams = new URLSearchParams({
         format: 'json',

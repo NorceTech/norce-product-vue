@@ -39,7 +39,7 @@ Dependency bumps follow the same rule. `.github/dependabot.yml` sends version up
 | `GET /api/productpage/:uniqueName?culture=xx` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName`, `ListFlags` in parallel, then `ListProductRelations` | the four below |
 | `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/relations/:productId?culture=xx` | `ListProductRelations` | `relations.json` |
-| `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos.json` |
+| `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos/<culture>/<uniqueName>.json` of the product served, else `[]` |
 | `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
 | `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
 | `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
@@ -215,7 +215,18 @@ at the root. Capture that answer rather than imitate it in code. `bff/mockProduc
 capture; it is mock scaffolding and says so, it is the only mock code that knows about products, and
 the live calls stay free of it. A name it lacks in the asked culture - the product list fixture has
 sv-SE names only - or an `Id` gets the product's capture by its shared name; anything else gets
-`product.json`. A new product needs a request per name and culture in `fetch.http` and nothing else.
+`product.json`.
+
+Promotions are captured the same way, `mockdata/promos/<culture>/<uniqueName>.json`, what
+`ListPromotionsByProductUniqueName` answered for that name in that culture. `mockPromos` in
+`bff/mockProducts.js` returns the capture for the name asked for, and otherwise the capture for the
+shared name of the product `mockProduct` serves, or `[]`: the promotions on a mock page belong to
+the product the page shows. One promotions file for every product put the Trejon's promotion on
+the chainsaw (PEX-941). Which promotions apply is Norce's decision; do not work it out in the BFF
+from the promotions' `ProductFilters`.
+
+A new product needs a request per name and culture in `fetch.http`, for the product and for its
+promotions, and nothing else.
 
 Mock mode does not filter: `/api/products` returns `productlist.json` whatever the query. That is a
 limitation, not a gap to fill with filtering code in the mock.

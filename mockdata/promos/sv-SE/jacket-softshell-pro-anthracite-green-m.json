@@ -1,0 +1,92 @@
+[
+  {
+    "Id": 15,
+    "Name": "3 för 2 på kläder",
+    "Header": "Köp tre plagg – betala för två",
+    "ShortDescription": "Det billigaste plagget blir gratis. Dras automatiskt i varukorgen.",
+    "Description1": "",
+    "Description2": "",
+    "StartDate": null,
+    "EndDate": null,
+    "ImageKey": "a95e4a53-ece2-4aaa-aa9c-d46c911c2e94",
+    "RequirementSeed": "3",
+    "DiscountCode": null,
+    "IsExcludedFromPriceCalculation": false,
+    "AllowProductListing": false,
+    "Images": [],
+    "ProductFilters": [
+      {
+        "ManufacturerId": null,
+        "CategorySeed": "15",
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      },
+      {
+        "ManufacturerId": null,
+        "CategorySeed": "15",
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      }
+    ],
+    "AppliedAmount": null,
+    "EffectSeed": "4",
+    "FreightDiscountPct": null,
+    "IsStackable": false,
+    "AppliedAmountIncVat": null,
+    "ExclusivityType": 0,
+    "ExternalCode": "example-5-mix-and-match-1-3-for-2"
+  },
+  {
+    "Id": 19,
+    "Name": "Byxa på köpet",
+    "Header": "Gratis Woodline-byxa till din jacka",
+    "ShortDescription": "Köp en jacka och handla för minst 2 000 kr, så får du Woodline Granvik-byxan på köpet.",
+    "Description1": "",
+    "Description2": "",
+    "StartDate": null,
+    "EndDate": null,
+    "ImageKey": "934ba960-1ae8-44a4-8e58-35cae17a49fd",
+    "RequirementSeed": "3,6",
+    "DiscountCode": null,
+    "IsExcludedFromPriceCalculation": false,
+    "AllowProductListing": false,
+    "Images": [],
+    "ProductFilters": [
+      {
+        "ManufacturerId": null,
+        "CategorySeed": null,
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": "100007",
+        "PricelistId": null,
+        "FlagId": null
+      },
+      {
+        "ManufacturerId": null,
+        "CategorySeed": "16",
+        "TypeId": null,
+        "ProductId": null,
+        "VariantProductId": null,
+        "PartNo": null,
+        "PricelistId": null,
+        "FlagId": null
+      }
+    ],
+    "AppliedAmount": null,
+    "EffectSeed": "5",
+    "FreightDiscountPct": null,
+    "IsStackable": false,
+    "AppliedAmountIncVat": null,
+    "ExclusivityType": 0,
+    "ExternalCode": "example-8-a-product-for-free"
+  }
+]
