@@ -329,8 +329,9 @@ too.
 |---|---|---|
 | `VITE_MEDIA_CDN_HOST` | Media CDN host of the client, for image and file keys | — **required** |
 
-Norce returns images and files as keys (GUIDs) — only external links (e.g.
-YouTube) come back with a `Path`. An address is the client's media host
+Norce returns images and files as keys (GUIDs). Only an embedded file, a link
+such as a YouTube address, has its address in `Path` instead, and no key; on
+any other file `Path` is not an address. An address is the client's media host
 followed by the key, and the host is named by the client's slug:
 
 ```

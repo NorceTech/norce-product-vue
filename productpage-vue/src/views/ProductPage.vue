@@ -272,7 +272,7 @@ import type { Ref } from 'vue'
 import PromoStrip from '@/components/PromoStrip.vue'
 import ProductCard from '@/components/ProductCard.vue'
 
-import {cdnImg, getAlt, parseNorcedate, fileUrl, formatMoney, decodeEntities} from '@/composables/useHelpers'
+import {cdnImg, getAlt, parseNorcedate, fileUrl, formatMoney, decodeEntities, EMBEDDED_TYPE} from '@/composables/useHelpers'
 
 
 
@@ -390,7 +390,6 @@ onUnmounted(() => {
 // type the client defines (ListFileTypeIds).
 const IMAGE_TYPES = [1, 2, 8]
 const PDF_TYPE = 3
-const EMBEDDED_TYPE = 6
 
 const pfiles = computed(() => {
   const v = selectedVariant.value?.Files?.filter(f => IMAGE_TYPES.includes(f.Type))
@@ -512,7 +511,8 @@ const specGridGroups = computed(() => {
 // for. Which one is the data sheet and which the manual is the file's Id, a
 // file type the client names, and the name is in ListFileTypeIds - a call this
 // sample does not make. So a document is labelled by its own Description.
-// Without a media host a file has no address (see fileUrl), and no button.
+// Without a Key or a media host a file has no address (see fileUrl), and no
+// button.
 const documents = computed(() => specGridFiles.value.filter(f => f.Type === PDF_TYPE && fileUrl(f)))
 
 function openDocument(f: FileItem) {
