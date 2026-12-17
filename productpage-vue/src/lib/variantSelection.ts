@@ -24,7 +24,7 @@
  * This repo's choices:
  * - The selection rules below, Clear selection, the None chip for a variant
  *   without a facet, and the From price while a row is open. Why they are what
- *   they are: AGENTS.md, "The variant chips are pure functions".
+ *   they are: docs/agents/product-page.md, "The variant chips are pure functions".
  * - A price above 0 on top of `IsBuyable`, so that the demo never offers an
  *   item for free. A price of 0 is a real price in Norce.
  * - `?variant=<Id>` on the product's shared name, for a variant that has no

@@ -1,0 +1,11 @@
+# Launchers
+
+Part of `AGENTS.md`: its rules apply here too, and these bind like them. Read this before you change
+`run.ps1`, `scripts/`, the root `package.json` or an environment variable. **Media CDN** is in
+`docs/agents/media-and-files.md`. `BADGE_FLAG_GROUPS`, which the launchers set and clear, is in
+`docs/agents/product-page.md`.
+
+- **`run.ps1 -ApplicationId <id> -CategorySeed <id>`** — switches tenant and root category without editing files. Neither dotenv nor Vite's loadEnv overrides variables already in the environment, which is what makes it work.
+- **`run.ps1 -s <slug> -e <environment>`** composes the API host and the media host from the one slug, and sets `NCO_BASE` to the API host. Moving one without the other puts Commerce and Checkout in different environments, which fails deep in the order flow rather than at startup. Production has no environment segment in the host name. `-e` without `-s` is an error.
+- **`run.ps1 -a <id> -c <id>` alone must keep giving a working site**, products and images, for any application the credentials reach. It is how the repo's owner moves between clients without looking up a slug. The API calls keep the host in `bff/.env`. For images the script asks the running BFF's `/api/application` for `ClientId` and sets `VITE_MEDIA_CDN_HOST` to the shared host with that id, `https://media.<environment>.cdn-norce.tech/<clientId>`, for that run (`Get-SharedMediaHost`). That is launcher convenience and says so: keep it in `run.ps1`, out of `cdnImg` and everything else the lessons teach, and keep `-s` and the texts pointing at the client's own slug as the right way.
+- **The root `package.json` only drives the two packages** — no dependencies of its own, so its lockfile is gitignored. `npm install` there installs `bff/` and `productpage-vue/` (`postinstall`), and `npm run dev` runs `scripts/dev.js`, which starts both and sets `MOCK_DATA=true` and the fixtures' media host when `bff/.env` is missing, as `run.ps1` does. That is the documented fresh-clone path on every OS, so keep it working with Node and Git alone. The Node.js minimum (22, from vue-i18n's `engines`) is in `scripts/check-node.js` and the root `engines`; change both together.
