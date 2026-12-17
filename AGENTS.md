@@ -30,147 +30,29 @@ Check the relationship with `git merge-base --is-ancestor storefront main`, whic
 
 Dependency bumps follow the same rule. `.github/dependabot.yml` sends version updates to `storefront`, but GitHub always raises security updates against the default branch, `main`: make that bump on `storefront`, merge it forward, and close the Dependabot pull request.
 
-## BFF Endpoints (storefront branch)
+## Read Before You Change
 
-| Endpoint | Norce Service Call | Mock file |
-|---|---|---|
-| `GET /api/products?culture=xx` | `ListProducts2` | `productlist.json` |
-| `GET /api/productfilters?culture=xx` | `ListProductFilters2` | `productfilters.json` |
-| `GET /api/productpage/:uniqueName?culture=xx` | `GetProductByUniqueName`, `ListPromotionsByProductUniqueName`, `ListFlags` in parallel, then `ListProductRelations` | the four below |
-| `GET /api/product/:uniqueName?culture=xx` | `GetProductByUniqueName` | `products/<culture>/<uniqueName>.json`, else `product.json` |
-| `GET /api/relations/:productId?culture=xx` | `ListProductRelations` | `relations.json` |
-| `GET /api/promos/:uniqueName?culture=xx` | `ListPromotionsByProductUniqueName` | `promos/<culture>/<uniqueName>.json` of the product served, else `[]` |
-| `GET /api/flags?culture=xx` | `ListFlags` | `flags.json` |
-| `GET /api/uniquename/:productId?culture=xx` | `GetProduct` | `products/<culture>/<uniqueName>.json`, else `product.json` |
-| `GET /api/application` | `GetApplication` (Metadata Service) | `cultures.json` |
-| `GET /api/basket?culture=xx` | `GetBasket` (Shopping Service) | in-memory (`mockBasket.js`) |
-| `POST /api/basket?culture=xx` | `CreateBasket` | in-memory |
-| `DELETE /api/basket` | none: the BFF forgets the basket | none |
-| `POST /api/basket/items?culture=xx` | `InsertBasketItem` | in-memory |
-| `PUT /api/basket/items/:itemId?culture=xx` | `UpdateBasketItem` | in-memory |
-| `DELETE /api/basket/items/:lineNo?culture=xx` | `DeleteBasketItem` | in-memory |
+The rules for one area are in `docs/agents/`, and they bind like the rules in this file. Before you
+change, add or review code in an area below, read its file in full; a task that crosses areas reads each.
 
-The product page makes one call, `/api/productpage`. The BFF composes it from `getProduct`,
-`getPromos` and `getFlags` in parallel, then `getRelations` on the product's `Id` — one function per
-Norce call, each with its own mock branch, so mock and live run the same orchestration. Keep the
-composition in the BFF: a product page that sequences Norce calls from the browser is the pattern
-the Storefront Architecture module warns against. Promotions, flags and relations degrade to `[]`
-and are named in `errors`; only the product can fail the request. `GetProductByUniqueName` answers
-an unknown name with 200 and `null`, not 404, so the endpoint checks for `null` itself. The four
-functions take an optional `timeout` that goes on to `fetchData`, which applies it to the token
-request too. Only `/api/productpage` passes one, `pageCallTimeout` (4 s): a cold token and two
-rounds of reads stay under the browser's 15 s, so a hanging extra fails inside that instead of
-holding the product. The single-call routes, the product list and the metadata reads make one
-round and pass no timeout, so they keep the browser's full 15 s.
+- **BFF routes** - `docs/agents/bff-endpoints.md`: adding, changing or removing any route in `bff/index.js`. Has the endpoint table, the composition and timeouts of `/api/productpage`, the unused routes that stay because lessons name them, and `/api/application`.
+- **Product list** - `docs/agents/product-list.md`: `/api/products`, `/api/productfilters`, `ProductListView.vue`, filters, `RangeSlider.vue`. The browser's query is never passed on whole: a forwarded `pricelistSeed` lists member prices.
+- **Product page** - `docs/agents/product-page.md`: `ProductPage.vue`, `variantSelection.ts`, product addresses, `/api/uniquename`, the language switch (`LanguageSelector.vue`, `useCulture.ts`), flag badges (`BADGE_FLAG_GROUPS`, `/api/flags`). The page makes one call, composed in the BFF (`bff-endpoints.md`); buyable is `IsBuyable`, never `StatusId`. "The variant chips are pure functions" is there: a chip rule changes in that file and its test, never by ranking candidates in the page.
+- **Basket** - `docs/agents/basket.md`: `/api/basket` routes, `mockBasket.js`, `useBasket.ts`, `basketRows.ts`, `CartDrawer.vue`. Price list, currency and basket id come from the BFF, never from the browser, and the cookie secret has no default. An error that escapes an async route stops the whole BFF.
+- **Media CDN** - `docs/agents/media-and-files.md`: image and file addresses, `cdnImg`, `fileUrl`, `VITE_MEDIA_CDN_HOST`, the gallery and PDFs. The client's slug host is the form to show; do not go back to building it from `Client.Id`.
+- **Launchers** - `docs/agents/launchers.md`: `run.ps1`, `scripts/`, the root `package.json`, and any new or renamed environment variable. `BADGE_FLAG_GROUPS`, which they set and clear, is in `product-page.md`. `run.ps1 -a <id> -c <id>` alone and `npm run dev` on a fresh clone must both keep working.
+- **Theme** - `docs/agents/theme.md`: `bff/theme.js`, `useTheme.ts`, `BrandMark.vue`, the theme product in Norce.
+- **Mock data** - `docs/agents/mock-data.md`: `mockdata/`, `bff/mockProducts.js`, `fetchdata/`, and the mock branch of a route in `bff/index.js`. Fixtures are captured from Norce, not imitated in code.
 
-The four single-call routes below it are no longer used by the frontend. They stay because lessons
-name them (the endpoint table in *Fetching Product Data*, the `/api/product/any-name` exercise in
-*Storefront Architecture*), and are removed together with that lesson change, not before.
+A new rule for one area goes in that area's file. `checkout.md` exists only on `main`; the others are
+worded identically on both branches, so they are changed on `storefront` and merged forward.
 
-`/api/uniquename/:productId` is the product page's language switch. Unique names are per culture
-(Open Demo's product 13 is `blaklader-4949-softshell-jakke` in sv-SE, `…-jacket` in en-GB), and
-`GetProductByUniqueName` matches a name only in the requested culture or as the product's default
-name — see `GetIdPartNoAndUniqueUrlNameByName`. So the page sends the `Id`, which is the same in
-every culture, gets the name back from `GetProduct` and `router.replace`s to it. Page loads still go
-by unique name, as the lessons teach. Back and Forward across a switch need no lookup: the culture
-is in the address, so each entry says which culture its name belongs to. When the name is the same
-in both, the page stays mounted and sees the culture change like a switch, so the language selector
-marks its own navigation (`markSelectorSwitch` in `useCulture`) and only that one is looked up;
-anything else is loaded as written.
-
-**An address names either the whole product or one variant.** The product's shared unique name and
-a variant's own unique name both find the same product. The product page selects the variant in
-`Variants` whose `UniqueName` is the address, and starts on the first buyable variant only when the
-address is the shared name. Read the variant from `Variants`, not from the root: by a variant's
-name the root carries that variant's `PartNo`, but its price and stock are still the whole
-product's (PEX-870, PROD-7699). A language switch on such a page sends the variant's `Id` with
-`variant=true`, and `/api/uniquename` answers with the variant's name, so the switch keeps the
-variant. A variant with no name in the new culture has no address of its own there: the answer is
-then the shared name and the variant's `variantId`, and the page goes to the shared name with
-`?variant=<Id>`, which `variantInAddress` reads. The language selector keeps the query, so the next
-switch keeps the variant too. That query is this repo's choice, not something Norce defines. The root's `UniqueName` is always the shared name, whichever `Id` was asked for. A link
-by the product's default name in another culture is found too, but neither the answer's names nor
-its root say which variant it meant, so it opens like the shared name — see `variantNamedBy`.
-
-**The variant chips are pure functions in `src/lib/variantSelection.ts`, with a unit test per rule.**
-The state is the chips that are on and the variant they name. A chip can be clicked only when a
-buyable variant has its value together with every other chip that is on, so a click never moves
-another chip and the page never shows a variant other than the chips do. On a sparse catalog that
-can leave no single click from one variant to another; **Clear selection** is the way there. A
-variant without a facet has a **None** chip of its own in that row, so it is chosen like any other,
-and the selector shows whenever there is a buyable variant to go to (`showsSelector`). Buyable is
-Norce's `IsBuyable` with a price above 0, never `StatusId`: an Expiring item (status 3) is sold
-until its stock runs out (PEX-901). The chips and the basket button read the same `isBuyable`. Keep
-the rules in that file's header, and change a rule there and in its test, never by ranking
-candidates in the page: every ranking tried on PEX-884 left some variant unreachable or moved a
-chip the shopper had not clicked.
-
-The product list routes, `/api/products` and `/api/productfilters`, build their query in
-`listParams()`: the culture, `filter` and `searchString` from the browser, by name, and the rest from
-the BFF. They used to pass the whole query string on, so `pricelistSeed=22` in the address listed a
-member price list's prices and price facet (PEX-915). One of the three given twice or as an object
-(`filter[a]=1`) gets 400, in mock mode too: dropped instead, the filter would vanish and the whole
-category would be listed. The query is the cache key as well, so a parameter that is not passed on
-cannot add a cache entry either.
+## Prices Never Come From the Browser
 
 The basket endpoints take only `PartNo` and `Quantity` from the browser — see `toBasketItem()`.
 Forwarding a client-supplied price to `InsertBasketItem` is a price manipulation hole, and the wrong
 pattern to copy into a real storefront. `CreateBasket` here sets no payment or delivery method:
 choosing those is checkout's job.
-
-**The basket's context is set by the BFF, never read from the browser.** A basket route takes the
-culture from the query, a row id from its path and the basket id from the signed cookie (next
-paragraph). Everything else Norce is told comes from `basketParams()`: no `pricelistSeed`, no
-`currencyId`, and `createdBy` and `ipAddress` stated by the BFF. Norce prices a basket again on every call, by that call's `pricelistSeed`, and takes any of
-the client's price lists in it, so a forwarded seed is a price hole: on Norce Open Demo, article
-100015 was 249 kr in a basket without a seed and 72.99 kr with `pricelistSeed=22`, a member price
-list that is not on the application (PEX-904). What a route adds to the query goes through
-`URLSearchParams` too. Express decodes a route parameter, so written straight into the address, a
-line number sent as `3%26pricelistSeed%3D22` would put the seed back.
-
-**The basket id is the BFF's, in a signed cookie.** No basket route takes a basket id from the
-browser. Norce's basket ids are a running number (four test baskets on Open Demo got 1043 to 1046),
-so an id in the address lets a shopper count their way into other shoppers' baskets.
-`rememberBasket()` sets the `basket` cookie from Norce's answer to `CreateBasket`, `basketIdFrom()`
-reads it, and a route that needs a basket answers 404 without one. The cookie is signed with
-`BASKET_COOKIE_SECRET` through `cookie-parser`, because a plain cookie is as easy to change as an
-address: a value the BFF did not sign reads as no basket. It is `httpOnly`, `sameSite: 'lax'` and
-limited to `/api`. Without the secret the BFF makes one up for the run and says so at startup, which
-keeps a fresh clone working and forgets every basket at restart. Do not give the secret a default
-value, in code or in `.env.example`: a secret that everyone has signs nothing. A basket POST has to be
-JSON (one check ahead of the routes): a form on another site can post to `/api/basket`, the browser
-would keep the cookie from the answer, and a form cannot send JSON. Tabs share the cookie, so
-`useBasket.ts` reads the basket again when its tab comes back into view; the README names what that
-leaves open under "What the sample simplifies".
-
-**A basket is forgotten, not emptied.** `DELETE /api/basket` clears the cookie and calls nothing in
-Norce, and the next add creates a new basket with `CreateBasket`. That is what "Start new basket"
-does (`startNewBasket` in `useBasket.ts`). Do not delete the rows to get an empty basket: it is a
-call per row, and it does nothing to a basket that has become an order. `GET /api/basket` forgets a
-basket by itself when Norce answers `null` for it or `IsEditable: false`, which Norce's reference
-describes as "no longer a basket": paid for or cancelled. `addItem` in `useBasket.ts` treats a 404
-from the insert route as "no basket" and creates one with the item.
-
-`UpdateBasketItem` needs `PartNo` next to the row's `Id`. Norce finds the row by the `Id`, but
-answers 500 "Basket item must have PartNo." without one, so the update route sends both through
-`toBasketItem()` and answers 400 when `PartNo` is missing, in mock mode too.
-
-**Which basket rows the shopper chose is decided in `src/lib/basketRows.ts`, with a unit test per
-rule.** A row's `Type` is its product's SKU type, not a kind of row, so a service, a download or a
-package is chosen like any article (PEX-905). Fee rows are the types Norce's `Basket.CreateSummary`
-sums as freight and fees: 3, 9 and 35. A row with a `ParentLineNo` belongs to that row, a package's
-contents or a product a promotion added: it is shown under it and not counted. A package's contents
-come back `IsEditable` true, so `IsEditable` alone does not tell. Quantity and remove are offered
-only on a row the shopper chose that says `IsEditable`. The drawer and the badge read the same
-functions, and so does checkout on `main`.
-
-A basket route catches in both modes and answers through `basketFailed()`. The routes are async, and
-in Express 4 an error that escapes an async route stops the whole BFF rather than failing the one
-request; a throw from `mockBasket.js` used to do exactly that. `toBasketItem()` runs before the
-`try`, so it must never throw: a `PartNo` or `Quantity` that is not text or a number is refused, not
-converted, because JSON can carry an object that `String()` throws on (`{"PartNo": {"toString": 1}}`).
-
-`GET /api/theme?culture=xx` (`GetProductByPartNo`, `theme.json`) is left out of the table on purpose: it is demo plumbing in `bff/theme.js`, not part of what the lessons teach.
 
 ## Key Conventions
 
@@ -182,51 +64,13 @@ converted, because JSON can carry an object that `String()` throws on (`{"PartNo
 - **Costs never reach the browser** — products and baskets pass through unmapped, except the merchant's costs: `withoutCosts()` drops `CostPurchase` and `CostUnit` from a product and each of its variants, `basketWithoutCosts()` drops `Cost` and `CostUnit` from basket rows. A new route that returns a product or a basket goes through them.
 - **CSS** — plain CSS in separate `.css` files imported by components, plus a global `style.css`.
 - **TypeScript types** — interfaces live in `src/types/`. Respect these contracts.
-- **Norce filter format** — `key1|val1,val2;key2|val3` (semicolon-separated groups, pipe-separated key/values, comma-separated multi-values). `parf` is the exception: its values join with `*` (AND between parametrics, OR within one), and its tokens are `L<pid>_<valueId>`, `M<pid>_<valueId>` or `V<pid>_<from>-<to>`.
-- **`/api/application`** — one `GetApplication` call gives the culture list, the primary culture (`PrimaryCulture`, Norce's `Cultures.Default`), the default currency (`Currency`, Norce's `Currencies.Default`) and the storefront name (`Name`). The header title comes from there, not from a hard-coded string.
 - **The culture lives in the address** — `/sv-SE/product/…`, the code exactly as `GetApplication` returns it. Unique names are per culture, so a product address only means something with its culture; kept in localStorage, a shared link, a bookmark or Back after a language switch found nothing. The router is the only writer of `useCulture`'s ref (`router.afterEach`), so the language selector navigates instead of setting it, and links to a named route keep the culture without passing it, because Vue Router fills a missing required param from the current address. An address without a culture (`/`, an old `/product/:uniqueName`) goes to the application's primary culture, the same one Norce answers in when a call names none — that is the point being shown, so there is no browser-side memory of the last choice. A culture the application does not offer is moved to the primary culture in `App.vue`.
-- **`/api/theme` is demo-only, not a pattern** — it lets one demo codebase look different per tenant without a CMS; a real storefront keeps brand styling in frontend code or a CMS, not in a hidden PIM product. Keep it beside the lesson code: the BFF part lives in `bff/theme.js` with one line in `index.js`, the frontend part in `useTheme.ts` and `BrandMark.vue`, and nothing else may depend on it. Every file carries a comment saying so. The theme product is brand colour, logo font and logo from a hidden product (`npv-theme-<applicationId>`, status 4, locked, no price, in a category of its own outside `CATEGORY_SEED` with the `theme_*` parametrics linked), fetched with `GetProductByPartNo` and `statusSeed=4,5`. `GetApplication` does not return the application's Description, which is why it is not used. Parametrics are keyed on `Code` and read from `Value2`; everything is validated and whitelisted, and no theme means the default style. The theme is read without culture unless the product sets `theme_per_culture`.
-- **`RangeSlider.vue`** — shared two-handle slider used by the price filter and every numeric parametric, so they stay consistent. It owns the step-to-value mapping, including the logarithmic one for very wide spans.
+- **`/api/theme` is demo-only, not a pattern** — it lets one demo codebase look different per tenant without a CMS; a real storefront keeps brand styling in frontend code or a CMS, not in a hidden PIM product. Keep it beside the lesson code: the BFF part lives in `bff/theme.js` with one line in `index.js`, the frontend part in `useTheme.ts` and `BrandMark.vue`, and nothing else may depend on it. Every file carries a comment saying so.
 - **Nothing tenant-specific in source** — `APPLICATION_ID`, `CATEGORY_SEED`, the slug in `API_BASE` and the media CDN host are configuration, with no defaults in code. `categorySeed` used to be hard-coded as `5` in three places and `APPLICATION_ID` defaulted to NOD's `1042`, which made switching tenants a source edit. The one place that names a tenant is the launchers' fixture host (see **Media CDN**), because the fixtures are that tenant's.
 - **The slug is the tenant's own** — in `API_BASE` and in the media host. Another slug can answer on the API, because the application id selects the application, but Norce traces calls by slug and a slug that is not yours can be turned off. So do not describe any slug as one that reaches most tenants, and do not give `run.ps1` a default for it. `bff/.env.example` carries Norce Open Demo's own slug, `norce-open-demo`, so that the example shows a client's own slug in use.
 - **Mock mode is asked for, never fallen into** — `MOCK_DATA=true` and nothing else. `run.ps1 -Mock` sets it for one run whatever `bff/.env` says, and refuses to be combined with `-a`, `-s` or `-e`. Missing credentials are a startup error naming what is absent, because the old fallback served the Open Demo fixtures whenever `.env` was incomplete: a working storefront showing the wrong tenant, which reads as success. `run.ps1` sets `MOCK_DATA=false` when `-a`, `-s` or `-e` names a tenant or host, and it has to be the script that does it — by the time `index.js` reads `process.env`, a value from the command line and one from `bff/.env` are indistinguishable.
-- **The root `package.json` only drives the two packages** — no dependencies of its own, so its lockfile is gitignored. `npm install` there installs `bff/` and `productpage-vue/` (`postinstall`), and `npm run dev` runs `scripts/dev.js`, which starts both and sets `MOCK_DATA=true` and the fixtures' media host when `bff/.env` is missing, as `run.ps1` does. That is the documented fresh-clone path on every OS, so keep it working with Node and Git alone. The Node.js minimum (22, from vue-i18n's `engines`) is in `scripts/check-node.js` and the root `engines`; change both together.
-- **`run.ps1 -s <slug> -e <environment>`** composes the API host and the media host from the one slug, and sets `NCO_BASE` to the API host. Moving one without the other puts Commerce and Checkout in different environments, which fails deep in the order flow rather than at startup. Production has no environment segment in the host name. `-e` without `-s` is an error.
-- **`run.ps1 -a <id> -c <id>` alone must keep giving a working site**, products and images, for any application the credentials reach. It is how the repo's owner moves between clients without looking up a slug. The API calls keep the host in `bff/.env`. For images the script asks the running BFF's `/api/application` for `ClientId` and sets `VITE_MEDIA_CDN_HOST` to the shared host with that id, `https://media.<environment>.cdn-norce.tech/<clientId>`, for that run (`Get-SharedMediaHost`). That is launcher convenience and says so: keep it in `run.ps1`, out of `cdnImg` and everything else the lessons teach, and keep `-s` and the texts pointing at the client's own slug as the right way.
-- **Media CDN** — an image or file address is the client's media host followed by the `Key`: `https://<client-slug>.<environment>.cdn-norce.tech/<fileKey>`, no environment segment in production. The host is `VITE_MEDIA_CDN_HOST`, per client and with no default in `useHelpers.ts`; unset, `cdnImg` returns `''` and the console says what is missing, and it says the same about the shared host on its own, which a `.env` from before still holds. That check must not catch the shared host followed by a client id, which serves and is what `run.ps1 -a` without `-s` sets. Recommend the slug host whatever Norce Admin shows: Admin can show `media.<environment>.cdn-norce.tech/<clientId>/`, the default a client is set up with, and the repo used to build that form from `Client.Id`. Do not go back to it. The launchers set the host to Norce Open Demo's on a mock run with no `bff/.env` (`scripts/dev.js`, `run.ps1`) and on `run.ps1 -Mock`, since the fixtures' images are there. With a `bff/.env` that says `MOCK_DATA=true`, `productpage-vue/.env` decides. A file's address comes from its `Key` (`fileUrl`); only an embedded file (`Type` 6, a link such as YouTube) has its address in `Path`, and no `Key`. On any other file `Path` is empty or a file name, never an address: an import through Norce Connect sets it to the name of the file it downloaded (PEX-940).
-- **Which flags are badges is configuration** — `BADGE_FLAG_GROUPS` in `bff/.env`, flag group ids, no default: unset, no flag is a badge. Flag groups are client data (`ProductFlag.GroupId`: "client specific"), and a group can hold internal flags next to the campaign ones; `showFlag` used to hard-code Open Demo's groups 1 and 4, and group 4 holds "Exclude from Dynamic pricing SE". `/api/productpage` filters the flag list to those groups, so a flag that is not a badge never reaches the browser, and the page shows the ones in the product's `FlagIdSeed`. The filter sits after the product check, inside the gap the lesson's quote of that handler already marks, so the quoted lines are unchanged. `/api/flags` still returns `ListFlags` whole, as the lessons describe it. The launchers set Open Demo's group 1 wherever they set the fixtures' media host, and `run.ps1 -a` with another application than `bff/.env`'s sets it to a space, which reads as none: the groups in `bff/.env` are that application's.
-- **A file's `Type` is its format, its `Id` is what it is for** — `Type` is one of Norce's predefined file types (`tFileType`): 1 jpg, 2 gif, 8 png, 3 pdf, 6 embedded, and some the browser cannot show (tif, eps). The gallery takes 1, 2 and 8, the set Norce's own `ProductMapper` counts as images; `Type === 1` alone dropped every png. `Id` names a file type the client defines (front image, data sheet; `ListFileTypeIds`) and `Code` is that file type's code, both client data, so the page does not look for a particular one: it offers every PDF, labelled by the file's `Description`.
-- **`LineNo` is stable** — Norce does not renumber basket rows when one is removed; a new row gets the highest `LineNo` plus one. `mockBasket.js` does the same. The basket calls are serialised in `useBasket.ts` for another reason: two quick adds on an empty basket would each create a basket.
-- **The price filter includes both ends** — `prcf|true_<from>-<to>` matches `from <= price <= to`. The slider works in whole numbers, so `ProductListView` widens Norce's bounds to whole numbers (floor and ceil) instead of adding to the upper end.
 - **A 5xx from the BFF does not mean the BFF is down** — it answered; an upstream Norce call failed. Only a missing response means unreachable.
 - **Names can carry HTML entities** — Norce returns text as it is stored, and Norce Open Demo has a product named `…13&quot;`. Show product names through `decodeEntities()` in `useHelpers`; `ProductCard` and `getAlt` already do. Vue escapes `{{ }}`, so without it the entity shows as written.
 - **`ProductCard.vue`** — reuse this component for any product grid. Extend with props rather than duplicating.
 - **`RouterView` is keyed on the page, not the culture** — the path without its culture segment. Another product is another page, so it is built from scratch; keyed on culture alone, a related-product link changed the URL and nothing else. A language switch keeps the view, so every view that shows culture-specific data watches the culture itself. A new view must do the same, or it keeps the old language. `ProductPage` takes the culture as a prop and watches that: only a living page on the same unique name sees it change, so Back to the product in another language is a new page rather than a switch.
 - **Translations** — all user-facing strings use `vue-i18n` keys in `src/locales/en.json` and `sv.json`.
-
-## Updating Mock Data
-
-Use the HTTP files in `fetchdata/` (e.g. via VS Code REST Client) to refresh `/mockdata` JSON files from a live Norce environment. Keep mock data structure aligned with real API responses.
-
-The product fixtures are `mockdata/products/<culture>/<uniqueName>.json`, what
-`GetProductByUniqueName` answered for that name in that culture: one per product's shared name and one
-per variant's own name, because Norce answers a variant's name with that variant's `Id` and `PartNo`
-at the root. Capture that answer rather than imitate it in code. `bff/mockProducts.js` picks the
-capture; it is mock scaffolding and says so, it is the only mock code that knows about products, and
-the live calls stay free of it. A name it lacks in the asked culture - the product list fixture has
-sv-SE names only - or an `Id` gets the product's capture by its shared name; anything else gets
-`product.json`.
-
-Promotions are captured the same way, `mockdata/promos/<culture>/<uniqueName>.json`, what
-`ListPromotionsByProductUniqueName` answered for that name in that culture. `mockPromos` in
-`bff/mockProducts.js` returns the capture for the name asked for, and otherwise the capture for the
-shared name of the product `mockProduct` serves, or `[]`: the promotions on a mock page belong to
-the product the page shows. One promotions file for every product put the Trejon's promotion on
-the chainsaw (PEX-941). Which promotions apply is Norce's decision; do not work it out in the BFF
-from the promotions' `ProductFilters`.
-
-A new product needs a request per name and culture in `fetch.http`, for the product and for its
-promotions, and nothing else.
-
-Mock mode does not filter: `/api/products` returns `productlist.json` whatever the query. That is a
-limitation, not a gap to fill with filtering code in the mock.
