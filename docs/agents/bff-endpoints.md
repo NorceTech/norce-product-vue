@@ -3,7 +3,7 @@
 Part of `AGENTS.md`: its rules apply here too, and these bind like them. Read this before you add,
 change or remove a route in `bff/index.js`. The checkout routes, on `main` only, are in
 `docs/agents/checkout.md`. **Media CDN** is in `docs/agents/media-and-files.md`.
-The table lists every route, but the rules for some are in their own files, and a change to such a route
+The table lists every route both branches share, but the rules for some are in their own files, and a change to such a route
 needs that file too: the basket routes in `basket.md`, the list routes in `product-list.md`,
 `/api/uniquename`, the badge filter in `/api/productpage` and why `/api/flags` stays unfiltered in
 `product-page.md`, `/api/theme` in `theme.md`, and mock branches in `mock-data.md`.
