@@ -3,10 +3,10 @@
 Part of `AGENTS.md`: its rules apply here too, and these bind like them. Read this, after
 `docs/agents/basket.md`, before you change a checkout route, `CheckoutView.vue` or anything named `NCO_`.
 
-`storefront` carries everything down to the basket; the checkout block below is what this branch
-adds. The tables are per branch — `storefront`'s stops after the basket.
+The shared routes, down to the basket, are in `docs/agents/bff-endpoints.md`; the routes below exist
+only on `main`.
 
-### Checkout (NCO) — this branch only
+## Checkout (NCO) — this branch only
 
 These go to NCO rather than to Commerce Services, through three configured bases: `NCO_NORCE_ADAPTER`,
 `NCO_NONPSP_ADAPTER` and `NCO_ORDER_API`, all under `NCO_BASE`.
