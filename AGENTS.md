@@ -24,7 +24,7 @@ basket code there. The branch point follows the course, and the course ends at t
 Two consequences of that rule:
 
 - **Everything on `storefront` is merged into `main` eventually.** A commit deliberately left unmerged breaks the ancestry, which is why this section is worded identically on both branches instead of saying "this branch".
-- **Files that legitimately differ per branch** — the READMEs, and the parts of this file that describe checkout — are resolved in `main`'s favour during that merge. They still differ in content; `main` simply carries the later commit. The ancestry is about commits, not about files being identical.
+- **Files that legitimately differ per branch** — the READMEs, and the parts of this file that describe checkout — are resolved in `main`'s favour during that merge. They still differ in content; `main` simply carries the later commit. The ancestry is about commits, not about files being identical. `docs/agents/checkout.md` exists only on `main`; the other files in `docs/agents/` are shared and stay identical on both branches.
 
 Check the relationship with `git merge-base --is-ancestor storefront main`, which must succeed.
 
